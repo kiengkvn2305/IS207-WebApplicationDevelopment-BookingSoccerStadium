@@ -1,7 +1,7 @@
 // Notification interactions are kept separate from shared page/session utilities.
 const NotificationCenter = (() => {
   function setup({ user, controls, api, esc }) {
-    if (!controls || !user || !['customer', 'owner'].includes(user.role)) return;
+    if (!controls || !user || !['customer', 'owner', 'admin'].includes(user.role)) return;
 
     const center = document.createElement('div');
     center.className = 'notification-center';
@@ -33,7 +33,7 @@ const NotificationCenter = (() => {
     let refreshSequence = 0;
 
     function safeLink(link) {
-      return /^(dat-san|chu-san)(?:\?[^#]*)?(?:#.*)?$/.test(String(link || '')) ? link : '';
+      return /^(dat-san|chu-san|admin)(?:\?[^#]*)?(?:#.*)?$/.test(String(link || '')) ? link : '';
     }
 
     function render(data, focusSelector) {
@@ -71,6 +71,7 @@ const NotificationCenter = (() => {
                   aria-label="Đã đọc: ${esc(item.title)}">
               <span>${isRead ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}</span>
             </label>
+            <button type="button" class="btn ghost sm" data-notification-delete="${id}" aria-label="Xóa thông báo: ${esc(item.title)}">Xóa</button>
           </article>`;
           })
           .join('') || '<p class="empty">Bạn chưa có thông báo nào.</p>';
@@ -153,6 +154,11 @@ const NotificationCenter = (() => {
     });
 
     list.addEventListener('click', async (event) => {
+      const remove = event.target.closest('[data-notification-delete]');
+      if (remove) {
+        await update('delete', {id: Number(remove.dataset.notificationDelete)}, '.notification-toggle');
+        return;
+      }
       const item = event.target.closest('[data-notification-open]');
       if (!item) return;
       const id = Number(item.dataset.notificationOpen);

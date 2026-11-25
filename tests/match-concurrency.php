@@ -7,9 +7,13 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/bootstrap.php';
 
 if (($argv[1] ?? '') === 'worker') {
-    $success = $argv[2] === 'player'
-        ? MatchChallenge::decidePlayerRequest((int)$argv[3], 3, 'accept')
-        : MatchChallenge::decide((int)$argv[3], 3, 'accept');
+    $success = Database::transaction(function () use ($argv) {
+        // Controllers read notification context before the model takes the shared lock.
+        Notification::matchRequestContext((int)$argv[3]);
+        return $argv[2] === 'player'
+            ? MatchChallenge::decidePlayerRequest((int)$argv[3], 3, 'accept')
+            : MatchChallenge::decide((int)$argv[3], 3, 'accept');
+    });
     echo $success ? '1' : '0';
     exit;
 }

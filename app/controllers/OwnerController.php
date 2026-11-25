@@ -7,7 +7,7 @@ class OwnerController extends Controller
         $u = $this->guard(['owner']);
         Booking::expireHolds();
         $id = (int)$u['id'];
-        $bookings = array_map(fn ($b) => $b + ['status_text' => STATUS_VI[$b['status']]], Booking::listByOwner($id));
+        $bookings = array_map(fn ($b) => $b + ['status_text' => $b['status'] === 'confirmed' && $b['checked_in_at'] ? 'Đã checkin' : STATUS_VI[$b['status']]], Booking::listByOwner($id));
         $pitches = array_map(fn ($p) => $p + ['image_url' => $p['image_path'] ? BASE . '/' . $p['image_path'] : null], Pitch::byOwner($id));
         $images = array_map(fn ($image) => ['id' => (int)$image['id'], 'url' => BASE . '/' . $image['image_path']], Venue::images($id));
         Http::json(['banks' => BANKS, 'profile' => OwnerProfile::get($id), 'pitches' => $pitches, 'bookings' => $bookings,
@@ -28,9 +28,11 @@ class OwnerController extends Controller
                 Http::error('Mỗi tiện ích không được vượt quá 80 ký tự.', 422);
             }
         }
-        Venue::saveAmenities((int)$u['id'], $amenities);
-        Audit::log('owner_amenities_update');
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($u, $amenities) {
+            Venue::saveAmenities((int)$u['id'], $amenities);
+            Audit::log('owner_amenities_update');
+            return ['ok' => true];
+        }));
     }
     public function venueImage(): void
     {
@@ -62,26 +64,37 @@ class OwnerController extends Controller
             Http::error('Không thể lưu ảnh cụm sân.', 500);
         }
         $path = 'uploads/venues/' . $filename;
-        if (!Venue::addImage((int)$u['id'], $path)) {
-            unlink($directory . '/' . $filename);
-            Http::error('Mỗi cụm sân được tải tối đa 8 ảnh.', 422);
+        try {
+            Database::transaction(function () use ($u, $path, $filename) {
+                if (!Venue::addImage((int)$u['id'], $path)) {
+                    Http::error('Mỗi cụm sân được tải tối đa 8 ảnh.', 422);
+                }
+                Audit::log('venue_image_upload', $filename);
+            });
+        } catch (Throwable $error) {
+            if (is_file($directory . '/' . $filename)) {
+                unlink($directory . '/' . $filename);
+            }
+            throw $error;
         }
-        Audit::log('venue_image_upload', $filename);
         Http::json(['ok' => true, 'image_url' => BASE . '/' . $path]);
     }
     public function deleteVenueImage(): void
     {
         $u = $this->guard(['owner']);
         $id = (int)($this->body()['id'] ?? 0);
-        $path = Venue::deleteImage($id, (int)$u['id']);
-        if ($path === null) {
-            Http::error('Không tìm thấy ảnh.', 404);
-        }
+        $path = Database::transaction(function () use ($id, $u) {
+            $path = Venue::deleteImage($id, (int)$u['id']);
+            if ($path === null) {
+                Http::error('Không tìm thấy ảnh.', 404);
+            }
+            Audit::log('venue_image_delete', (string)$id);
+            return $path;
+        });
         $fullPath = dirname(__DIR__, 2) . '/public/' . $path;
         if (is_file($fullPath) && !unlink($fullPath)) {
-            Http::error('Không thể xóa tệp ảnh trên máy chủ.', 500);
+            error_log('Venue image removed from database; file cleanup failed: ' . $path);
         }
-        Audit::log('venue_image_delete', (string)$id);
         Http::json(['ok' => true]);
     }
     public function saveBank(): void
@@ -121,11 +134,13 @@ class OwnerController extends Controller
         if ($version === false || $version < 1) {
             Http::error('Thông tin cụm sân đã cũ. Hãy tải lại trang rồi thử lại.', 409);
         }
-        if (!OwnerProfile::update((int)$u['id'], $venue, $address, $latitude, $longitude, $bin, $no, $nm, $version)) {
-            Http::error('Thông tin cụm sân đã được cập nhật ở nơi khác. Tải lại trang để xem thay đổi rồi thử lại.', 409);
-        }
-        Audit::log('owner_bank_update', BANKS[$bin] . ' ****' . substr($no, -4));
-        Http::json(['ok' => true, 'profile_version' => $version + 1]);
+        Http::json(Database::transaction(function () use ($u, $venue, $address, $latitude, $longitude, $bin, $no, $nm, $version) {
+            if (!OwnerProfile::update((int)$u['id'], $venue, $address, $latitude, $longitude, $bin, $no, $nm, $version)) {
+                Http::error('Thông tin cụm sân đã được cập nhật ở nơi khác. Tải lại trang để xem thay đổi rồi thử lại.', 409);
+            }
+            Audit::log('owner_bank_update', BANKS[$bin] . ' ****' . substr($no, -4));
+            return ['ok' => true, 'profile_version' => $version + 1];
+        }));
     }
     public function addPitch(): void
     {
@@ -143,6 +158,25 @@ class OwnerController extends Controller
         Pitch::add((int)$u['id'], $name, $type, $price, $peak);
         Http::json(['ok' => true]);
     }
+    public function updatePrices(): void
+    {
+        $u = $this->guard(['owner']);
+        $b = $this->body();
+        $values = [];
+        foreach (['price', 'peak_price', 'old_price', 'old_peak_price'] as $key) {
+            $values[$key] = filter_var($b[$key] ?? null, FILTER_VALIDATE_INT);
+            if ($values[$key] === false || $values[$key] < 10000 || $values[$key] > 5000000) {
+                Http::error('Giá sân phải là số nguyên từ 10.000 đến 5.000.000đ mỗi giờ.', 422);
+            }
+        }
+        Http::json(Database::transaction(function () use ($b, $u, $values) {
+            if (!Pitch::updatePrices((int)($b['id'] ?? 0), (int)$u['id'], $values['price'], $values['peak_price'], $values['old_price'], $values['old_peak_price'])) {
+                Http::error('Sân không thuộc quyền quản lý hoặc giá đã thay đổi. Hãy tải lại và thử lại.', 409);
+            }
+            Audit::log('owner_pitch_prices', 'pitch #' . (int)$b['id']);
+            return ['ok' => true];
+        }));
+    }
     public function unavailableSlot(): void
     {
         $u = $this->guard(['owner']);
@@ -159,11 +193,13 @@ class OwnerController extends Controller
             Http::error('Nhập lý do khóa sân (tối đa 255 ký tự).', 422);
         }
         $pitchId = (int)($b['pitch_id'] ?? 0);
-        if (!Pitch::setUnavailable($pitchId, (int)$u['id'], $date, $hour, $reason)) {
-            Http::error('Không tìm thấy sân hoặc khung giờ đã có người đặt.', 409);
-        }
-        Audit::log('owner_slot_block', "pitch #$pitchId $date $hour:00 · $reason");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($pitchId, $u, $date, $hour, $reason) {
+            if (!Pitch::setUnavailable($pitchId, (int)$u['id'], $date, $hour, $reason)) {
+                Http::error('Không tìm thấy sân hoặc khung giờ đã có người đặt.', 409);
+            }
+            Audit::log('owner_slot_block', "pitch #$pitchId $date $hour:00 · $reason");
+            return ['ok' => true];
+        }));
     }
     public function availableSlot(): void
     {
@@ -177,11 +213,13 @@ class OwnerController extends Controller
             Http::error('Ngày hoặc khung giờ không hợp lệ.', 422);
         }
         $pitchId = (int)($b['pitch_id'] ?? 0);
-        if (!Pitch::setAvailable($pitchId, (int)$u['id'], $date, $hour)) {
-            Http::error('Khung giờ không tìm thấy hoặc đã được gỡ trước đó.', 404);
-        }
-        Audit::log('owner_slot_open', "pitch #$pitchId $date $hour:00");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($pitchId, $u, $date, $hour) {
+            if (!Pitch::setAvailable($pitchId, (int)$u['id'], $date, $hour)) {
+                Http::error('Khung giờ không tìm thấy hoặc đã được gỡ trước đó.', 404);
+            }
+            Audit::log('owner_slot_open', "pitch #$pitchId $date $hour:00");
+            return ['ok' => true];
+        }));
     }
     public function pitchSlots(): void
     {
@@ -212,7 +250,12 @@ class OwnerController extends Controller
             $status = !empty($booked[$hour]) ? 'booked' : (array_key_exists($hour, $unavailable) ? 'unavailable' : (($today && $hour <= $now) ? 'past' : 'free'));
             $slots[] = ['hour' => $hour, 'status' => $status, 'reason' => (string)($unavailable[$hour] ?? '')];
         }
-        Http::json(['slots' => $slots]);
+        $bookings = Database::q("SELECT b.id,b.code,b.date,b.start_hour,b.end_hour,b.total,b.status,b.checked_in_at,c.name cname,p.name pitch,o.venue_name venue
+            FROM bookings b JOIN pitches p ON p.id=b.pitch_id JOIN users c ON c.id=b.user_id
+            JOIN owner_profiles o ON o.user_id=p.owner_id
+            WHERE p.owner_id=? AND p.id=? AND b.date=? AND b.status IN ('confirmed','pending','paid','cancel_fee_pending')
+            ORDER BY b.start_hour", [(int)$u['id'], $id, $date])->fetchAll();
+        Http::json(['slots' => $slots, 'bookings' => $bookings]);
     }
     public function pitchImage(): void
     {
@@ -272,57 +315,93 @@ class OwnerController extends Controller
     public function confirmPaid(): void
     {
         $u = $this->guard(['owner']);
-        $id = (int)($this->body()['id'] ?? 0);
-        if (!Booking::confirmPaid($id, (int)$u['id'])) {
-            Http::error('Đơn không còn ở trạng thái có thể xác nhận thanh toán.', 422);
+        $b = $this->body();
+        $id = (int)($b['id'] ?? 0);
+        $method = (string)($b['method'] ?? 'vietqr');
+        $received = isset($b['cash_received']) ? filter_var($b['cash_received'], FILTER_VALIDATE_INT) : null;
+        $reference = trim((string)($b['reference'] ?? ''));
+        if (!in_array($method, ['cash', 'bank_transfer', 'vietqr'], true)
+            || ($method === 'cash' && ($received === null || $received === false || $received < 0 || $received > 1000000000))
+            || mb_strlen($reference) > 100) {
+            Http::error('Thông tin thu tiền không hợp lệ.', 422);
         }
-        Notification::notifyBookingCustomer($id, 'Đã xác nhận thanh toán', 'Chủ sân đã xác nhận khoản thanh toán cho đơn đặt sân của bạn.');
-        Audit::log('confirm_paid', (string)$id);
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($id, $u, $method, $received, $reference) {
+            if (!Booking::confirmPaid($id, (int)$u['id'], $method, $method === 'cash' ? $received : null, $reference, true)) {
+                Http::error('Đơn không còn ở trạng thái có thể xác nhận thanh toán.', 422);
+            }
+            Notification::notifyBookingCustomer($id, 'Đã xác nhận thanh toán', 'Chủ sân đã xác nhận khoản thanh toán cho đơn đặt sân của bạn.');
+            Audit::log('confirm_paid', (string)$id);
+            return ['ok' => true];
+        }));
+    }
+    public function paymentInfo(): void
+    {
+        $u = $this->guard(['owner']);
+        $booking = Database::q(Booking::SEL . ' WHERE b.id=? AND p.owner_id=?', [(int)($_GET['id'] ?? 0), (int)$u['id']])->fetch();
+        if (!$booking) {
+            Http::error('Không tìm thấy đơn đặt sân.', 404);
+        }
+        if (!$booking['checked_in_at']) {
+            Http::error('Khách chưa check-in. Hãy quét mã của khách trong mục Quét mã check-in.', 409);
+        }
+        if ($booking['status'] !== 'confirmed' && !($booking['status'] === 'pending' && (int)$booking['left_s'] > 0)) {
+            Http::error('Đơn không còn chờ thanh toán.', 409);
+        }
+        $profile = OwnerProfile::get((int)$u['id']);
+        if (empty($profile['bank_bin']) || empty($profile['account_no'])) {
+            Http::error('Hãy cập nhật ngân hàng nhận tiền trong mục Cụm sân.', 409);
+        }
+        Http::json(['booking' => array_intersect_key($booking, array_flip(['id','code','date','start_hour','end_hour','pitch','venue','total'])), 'payment' => Booking::payInfo($booking)]);
     }
     public function confirmCancellationFee(): void
     {
         $u = $this->guard(['owner']);
         $id = (int)($this->body()['id'] ?? 0);
-        if (!Booking::confirmCancellationFee($id, (int)$u['id'])) {
-            Http::error('Đơn không còn chờ xác nhận phí hủy.', 422);
-        }
-        Notification::notifyBookingCustomer($id, 'Đã xác nhận phí hủy', 'Chủ sân đã xác nhận phí hủy. Lịch đặt sân đã được hủy.');
-        Notification::notifyBookingChallenges($id);
-        Audit::log('confirm_cancel_fee', (string)$id);
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($id, $u) {
+            if (!Booking::confirmCancellationFee($id, (int)$u['id'])) {
+                Http::error('Đơn không còn chờ xác nhận phí hủy.', 422);
+            }
+            Notification::notifyBookingCustomer($id, 'Đã xác nhận phí hủy', 'Chủ sân đã xác nhận phí hủy. Lịch đặt sân đã được hủy.');
+            Notification::notifyBookingChallenges($id);
+            Audit::log('confirm_cancel_fee', (string)$id);
+            return ['ok' => true];
+        }));
     }
     public function refundDone(): void
     {
         $u = $this->guard(['owner']);
         $id = (int)($this->body()['id'] ?? 0);
-        if (!Booking::refundDone($id, (int)$u['id'])) {
-            Http::error('Không thể cập nhật đơn này.', 422);
-        }
-        Notification::notifyBookingCustomer($id, 'Đã hoàn tiền', 'Chủ sân xác nhận đã hoàn tiền cho lịch đặt bị hủy.');
-        Audit::log('refund_done', (string)$id);
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($id, $u) {
+            if (!Booking::refundDone($id, (int)$u['id'])) {
+                Http::error('Không thể cập nhật đơn này.', 422);
+            }
+            Notification::notifyBookingCustomer($id, 'Đã hoàn tiền', 'Chủ sân xác nhận đã hoàn tiền cho lịch đặt bị hủy.');
+            Audit::log('refund_done', (string)$id);
+            return ['ok' => true];
+        }));
     }
     public function cancelBooking(): void
     {
         $u = $this->guard(['owner']);
         $id = (int)($this->body()['id'] ?? 0);
-        $booking = Booking::cancelByOwner($id, (int)$u['id']);
-        if (!$booking) {
-            Http::error('Không thể hủy đơn này (đơn đã xử lý hoặc giờ đá đã bắt đầu).', 422);
-        }
-        $refundMessage = $booking['refund_amount'] > 0
-            ? 'Chủ sân đã hủy lịch; bạn sẽ được hoàn đủ tiền theo quy định.'
-            : 'Chủ sân đã hủy lịch đặt sân của bạn. Bạn không phải trả phí hủy.';
-        Notification::notifyBookingParties(
-            $id,
-            'Chủ sân đã hủy lịch',
-            $refundMessage,
-            'Đã hủy lịch đặt sân',
-            'Bạn đã hủy lịch đặt sân của khách hàng.'
-        );
-        Notification::notifyBookingChallenges($id);
-        Audit::log('owner_cancel_booking', (string)$id);
-        Http::json(['ok' => true, 'refund_amount' => (int)$booking['refund_amount']]);
+        Http::json(Database::transaction(function () use ($id, $u) {
+            $booking = Booking::cancelByOwner($id, (int)$u['id']);
+            if (!$booking) {
+                Http::error('Không thể hủy đơn này (đơn đã xử lý hoặc giờ đá đã bắt đầu).', 422);
+            }
+            $refundMessage = $booking['refund_amount'] > 0
+                ? 'Chủ sân đã hủy lịch; bạn sẽ được hoàn đủ tiền theo quy định.'
+                : 'Chủ sân đã hủy lịch đặt sân của bạn. Bạn không phải trả phí hủy.';
+            Notification::notifyBookingParties(
+                $id,
+                'Chủ sân đã hủy lịch',
+                $refundMessage,
+                'Đã hủy lịch đặt sân',
+                'Bạn đã hủy lịch đặt sân của khách hàng.'
+            );
+            Notification::notifyBookingChallenges($id);
+            Audit::log('owner_cancel_booking', (string)$id);
+            return ['ok' => true, 'refund_amount' => (int)$booking['refund_amount']];
+        }));
     }
 }

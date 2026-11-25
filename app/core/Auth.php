@@ -15,7 +15,7 @@ class Auth
         header('Referrer-Policy: same-origin');
         header("Content-Security-Policy: default-src 'self'; img-src 'self' https://img.vietqr.io data:; "
              . "style-src 'self' 'unsafe-inline'; font-src 'self'; "
-             . "script-src 'self'; frame-ancestors 'none'; form-action 'self'");
+             . "script-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; form-action 'self'");
     }
     public static function ip(): string
     {

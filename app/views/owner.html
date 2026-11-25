@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="assets/fonts/fonts.css" />
     <link rel="stylesheet" href="assets/css/style.css?v=united-2" />
     <title>Chủ sân</title>
-    <link rel="stylesheet" href="assets/css/united.css?v=1" />
+    <link rel="stylesheet" href="assets/css/united.css?v=operations-1" />
   </head>
   <body class="united">
     <header class="top slim">
@@ -53,10 +53,11 @@
       <nav class="dashboard-nav" aria-label="Quản lý sân">
         <a href="#venue-settings">Cụm sân</a><a href="#venue-photos">Ảnh &amp; tiện ích</a
         ><a href="#owner-pitches">Sân của tôi</a><a href="#owner-schedule">Khung giờ</a
-        ><a href="#owner-orders">Lịch đặt</a>
+        ><a href="#owner-orders">Lịch đặt</a><a href="#owner-checkin">Quét mã check-in</a><a href="#owner-vouchers">Voucher của tôi</a><a href="#owner-reports">Doanh thu &amp; KPI</a><a href="#owner-alerts">Cảnh báo kèo</a>
       </nav>
       <p id="flash" class="flash" hidden role="status"></p>
       <section id="matchAlertSection" hidden aria-labelledby="matchAlertHeading">
+        <span id="owner-alerts"></span>
         <h2 id="matchAlertHeading">Thông báo kèo sắp bắt đầu</h2>
         <p class="payment-warning">
           Các kèo dưới đây còn không quá 2 tiếng nhưng chưa có đối thủ chấp nhận. Chủ sân vui lòng
@@ -118,12 +119,12 @@
           <div class="end"><button class="btn">Lưu thông tin</button></div>
         </form>
         <p class="hint">
-          Khách không cần thanh toán trước khi đặt sân. Tài khoản này dùng để nhận phí hủy (70% tiền
-          sân nếu khách hủy trong vòng 2 giờ trước giờ đá).
+          Tài khoản này dùng để tạo mã QR thu tiền sân tại quầy và nhận phí hủy. Khách không cần
+          thanh toán trước khi đặt sân.
         </p>
         <p id="paymentAutomationNotice" class="payment-warning" hidden></p>
       </section>
-      <section>
+      <section hidden>
         <h2 id="venue-photos">Hình ảnh và tiện ích cụm sân</h2>
         <p class="hint">
           Tải tối đa 8 ảnh JPG, PNG hoặc WebP (mỗi ảnh tối đa 5 MB) để khách xem nhiều góc nhìn.
@@ -146,7 +147,7 @@
           <div class="end"><button class="btn">Lưu tiện ích</button></div>
         </form>
       </section>
-      <section>
+      <section hidden>
         <h2 id="owner-pitches">Sân của tôi</h2>
         <div class="tablewrap">
           <table>
@@ -164,6 +165,7 @@
             <tbody id="pitchRows"></tbody>
           </table>
         </div>
+        <p class="hint">Đổi giá áp dụng cho đơn đặt mới. Đơn đã đặt giữ nguyên số tiền đã xác nhận.</p>
         <form id="pitchForm" class="panel grid2">
           <label>Tên sân<input name="name" required maxlength="60" /></label>
           <label
@@ -174,32 +176,34 @@
             </select></label
           >
           <label
-            >Giá thường (đ/giờ)<input name="price" type="number" min="10000" step="10000" required
+            >Giá thường (đ/giờ)<input name="price" type="number" min="10000" max="5000000" step="1" required
           /></label>
           <label
             >Giá cao điểm từ 17:00 (đ/giờ)<input
               name="peak_price"
               type="number"
               min="10000"
-              step="10000"
+              max="5000000"
+              step="1"
               required
           /></label>
           <div class="end"><button class="btn">Thêm sân</button></div>
         </form>
       </section>
-      <section>
+      <section hidden>
         <h2 id="owner-schedule">Quản lý khung giờ</h2>
         <p class="hint">
-          Chọn ngày và sân, sau đó khóa khung giờ trống kèm lý do. Giờ đã có người đặt không thể
-          khóa.
+          Chọn ngày và sân, chọn một hoặc nhiều giờ trống rồi bấm Khóa giờ đã chọn để nhập lý do và xác nhận. Giờ đã đặt không thể khóa.
         </p>
         <div class="panel grid2 slot-manager">
           <label>Sân<select id="schedulePitch"></select></label>
           <label>Ngày<input id="scheduleDate" type="date" /></label>
           <div id="scheduleSlots" class="schedule-slots"></div>
+          <div class="actions full-width"><button class="btn" id="blockSelectedSlots" type="button" disabled>Khóa giờ đã chọn (0)</button><button class="btn ghost" id="clearSelectedSlots" type="button">Bỏ chọn giờ</button></div>
+          <div id="schedulePayments" class="schedule-payments"></div>
         </div>
       </section>
-      <section>
+      <section hidden>
         <h2 id="owner-orders">Đơn đặt sân</h2>
         <div class="tablewrap">
           <table>
@@ -218,7 +222,94 @@
           </table>
         </div>
       </section>
+      <section hidden aria-labelledby="owner-checkin">
+        <h2 id="owner-checkin">Quét mã check-in</h2>
+        <p class="hint">Quét QR từ lịch đặt của khách. Chỉ check-in đúng ngày đá, trước khi hết giờ; kiểm tra thông tin rồi bấm xác nhận. QR check-in khác với QR thanh toán.</p>
+        <div class="panel stack">
+          <div class="actions"><button id="startCheckinCamera" class="btn" type="button">Bật camera quét QR</button><button id="stopCheckinCamera" class="btn ghost" type="button" hidden>Dừng camera</button><label class="upload-btn">Quét từ ảnh QR<input id="checkinImage" type="file" accept="image/*" /></label></div>
+          <video id="checkinVideo" autoplay muted playsinline hidden></video><canvas id="checkinCanvas" hidden></canvas>
+          <form id="checkinLookupForm" class="stack"><label>Mã từ máy quét hoặc nội dung QR<input id="checkinPayload" maxlength="110" required autocomplete="off" placeholder="Quét mã QR của khách tại đây" /></label><button class="btn ghost" type="submit">Kiểm tra mã</button></form>
+          <p id="checkinMessage" role="status"></p>
+          <div id="checkinResult" hidden></div>
+          <button id="confirmCheckin" class="btn" type="button" hidden>Xác nhận đã checkin</button>
+        </div>
+      </section>
+      <section hidden aria-labelledby="owner-vouchers">
+        <h2 id="owner-vouchers">Voucher của tôi</h2>
+        <p class="hint">Mã chỉ áp dụng cho sân của bạn. Không dùng được cho cụm sân của chủ sân khác.</p>
+        <form id="ownerVoucherForm" class="panel grid2">
+          <label>Mã voucher<input name="code" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]{3,32}" /></label>
+          <label>Loại giảm<select name="discount_type"><option value="percent">Phần trăm</option><option value="fixed">Số tiền</option></select></label>
+          <label>Mức giảm<input name="discount_value" type="number" min="1" max="100" required /></label>
+          <label>Đơn tối thiểu (đ)<input name="min_total" type="number" min="0" max="100000000" value="0" required /></label>
+          <label>Bắt đầu<input name="starts_at" type="datetime-local" required /></label>
+          <label>Kết thúc<input name="ends_at" type="datetime-local" required /></label>
+          <label>Lượt tối đa (trống = không giới hạn)<input name="usage_limit" type="number" min="1" max="1000000" /></label>
+          <div class="end"><button class="btn" type="submit">Tạo voucher</button></div>
+        </form>
+        <p id="ownerVoucherMessage" role="status"></p>
+        <div class="tablewrap"><table><thead><tr><th>Mã</th><th>Mức giảm</th><th>Đơn tối thiểu</th><th>Thời hạn</th><th>Đã dùng</th><th>Trạng thái</th><th></th></tr></thead><tbody id="ownerVoucherRows"></tbody></table></div>
+      </section>
+      <section id="ownerReportSection" hidden aria-labelledby="owner-reports">
+        <h2 id="owner-reports">Tự kiểm kê · Doanh thu &amp; KPI</h2>
+        <p class="hint">Báo cáo riêng của bạn, theo ngày thực thu và ngày hoàn tiền. Chọn cả năm để xem theo tháng; chọn một tháng để xem theo ngày.</p>
+        <form id="reportFilters" class="panel grid2">
+          <label>Năm<input id="reportYear" type="number" min="2000" max="2100" required /></label>
+          <label>Tháng<select id="reportMonth"><option value="0">Cả năm · biểu đồ 12 tháng</option><option value="1">Tháng 1</option><option value="2">Tháng 2</option><option value="3">Tháng 3</option><option value="4">Tháng 4</option><option value="5">Tháng 5</option><option value="6">Tháng 6</option><option value="7">Tháng 7</option><option value="8">Tháng 8</option><option value="9">Tháng 9</option><option value="10">Tháng 10</option><option value="11">Tháng 11</option><option value="12">Tháng 12</option></select></label>
+          <div class="actions"><button class="btn" type="submit">Xem thống kê</button><a id="reportExport" class="btn ghost" href="api/owner/export">Xuất Excel (.xlsx)</a></div>
+        </form>
+        <p id="reportMessage" class="hint" role="status"></p>
+        <div id="reportSummary" class="stats report-stats"></div>
+        <div class="panel"><h3 id="reportChartTitle">Biểu đồ doanh thu</h3><div id="reportChart" class="report-chart"></div></div>
+        <form id="kpiForm" class="panel grid2">
+          <h3 class="full-width">Mục tiêu KPI cho kỳ đang xem</h3>
+          <label>Mục tiêu doanh thu sau hoàn (đ)<input id="kpiRevenue" type="number" min="0" max="1000000000000" step="1" required /></label>
+          <label>Mục tiêu số đơn thu tiền sân<input id="kpiBookings" type="number" min="0" max="1000000" step="1" required /></label>
+          <div class="end"><button class="btn" type="submit">Lưu KPI</button></div>
+          <div id="kpiProgress" class="full-width"></div>
+        </form>
+        <h3>Đối soát theo sân</h3>
+        <div class="tablewrap"><table><thead><tr><th>Sân</th><th>Thực thu</th><th>Đã hoàn</th><th>Sau hoàn</th></tr></thead><tbody id="reportPitchRows"></tbody></table></div>
+        <details class="panel"><summary>Số liệu biểu đồ</summary><div class="tablewrap"><table><thead><tr><th>Kỳ</th><th>Thực thu</th><th>Đã hoàn</th><th>Sau hoàn</th><th>Đơn đã thu</th></tr></thead><tbody id="reportSeriesRows"></tbody></table></div></details>
+        <h3>Phiếu thu trong kỳ</h3>
+        <div class="tablewrap"><table><thead><tr><th>Ngày thu</th><th>Sân / mã đơn</th><th>Khách</th><th>Phương thức</th><th>Thực thu</th><th>Khách đưa / trả lại</th><th>Tham chiếu</th></tr></thead><tbody id="reportPaymentRows"></tbody></table></div>
+        <h3>Tiền đã hoàn trong kỳ</h3>
+        <div class="tablewrap"><table><thead><tr><th>Ngày hoàn</th><th>Sân / mã đơn</th><th>Khách</th><th>Tiền hoàn</th></tr></thead><tbody id="reportRefundRows"></tbody></table></div>
+      </section>
     </main>
+    <dialog id="pitchPriceDlg" class="profile-dialog">
+      <h3>Chỉnh sửa sân</h3>
+      <p id="pitchPriceInfo" class="summary"></p>
+      <form id="pitchPriceForm" class="stack">
+        <label>Tên sân<input name="name" maxlength="60" required /></label>
+        <label>Loại sân<select name="type"><option>Sân 5 người</option><option>Sân 7 người</option><option>Sân 11 người</option></select></label>
+        <label>Giá thường (đ/giờ)<input name="price" type="number" min="10000" max="5000000" step="1" required /></label>
+        <label>Giá cao điểm từ 17:00 (đ/giờ)<input name="peak_price" type="number" min="10000" max="5000000" step="1" required /></label>
+        <label>Ảnh hiện tại<select name="image_action"><option value="keep">Giữ nguyên ảnh</option><option value="delete">Xóa ảnh khỏi sân</option></select></label>
+        <p class="hint">Thay ảnh bằng nút Thay ảnh trong danh sách sân. Giá mới chỉ áp dụng cho đơn mới; không đổi số tiền của đơn đã đặt.</p>
+        <p id="pitchPriceError" class="error" role="alert"></p>
+        <div class="actions"><button class="btn ghost" type="button" id="pitchPriceClose">Đóng</button><button class="btn" type="submit">Lưu thông tin sân</button></div>
+      </form>
+    </dialog>
+    <dialog id="collectPaymentDlg" class="profile-dialog">
+      <h3>Thu tiền tại sân</h3>
+      <p id="collectPaymentInfo" class="summary"></p>
+      <form id="collectPaymentForm" class="stack">
+        <label>Phương thức thanh toán<select id="collectMethod" name="method" required><option value="cash">Tiền mặt</option><option value="bank_transfer">Chuyển khoản</option></select></label>
+        <div id="collectCashFields" class="stack">
+          <label>Khách đưa (đ)<input id="collectCashReceived" type="number" min="0" max="1000000000" step="1" required /></label>
+          <p>Tiền trả lại: <strong id="collectCashChange">0đ</strong></p>
+        </div>
+        <div id="collectBankFields" hidden>
+          <img id="collectQr" alt="Mã QR chuyển vào tài khoản chủ sân" width="260" height="260" />
+          <p id="collectBankInfo" class="summary"></p>
+          <label>Mã giao dịch / ghi chú đối soát<input id="collectReference" maxlength="100" autocomplete="off" /></label>
+          <p class="hint">Chỉ xác nhận sau khi kiểm tra tài khoản ngân hàng đã nhận đủ tiền. Hiển thị QR không có nghĩa là đã thanh toán.</p>
+        </div>
+        <p id="collectPaymentError" class="error" role="alert"></p>
+        <div class="actions"><button class="btn ghost" type="button" id="collectPaymentClose">Đóng</button><button class="btn" id="collectPaymentConfirm" type="submit">Xác nhận đã nhận đủ tiền</button></div>
+      </form>
+    </dialog>
     <dialog id="blockSlotDlg" class="profile-dialog">
       <h3>Khóa khung giờ</h3>
       <p id="blockSlotInfo" class="summary"></p>
@@ -353,9 +444,12 @@
         </div>
       </form>
     </dialog>
-    <script src="assets/js/notifications.js"></script>
-    <script src="assets/js/app.js"></script>
-    <script src="assets/js/owner.js"></script>
+    <script src="assets/js/notifications.js?v=operations-1"></script>
+    <script src="assets/js/app.js?v=operations-1"></script>
+    <script src="assets/js/owner.js?v=operations-1"></script>
+    <script src="assets/js/owner-reports.js?v=operations-1"></script>
+    <script src="assets/js/vendor/jsQR-1.4.0.js"></script>
+    <script src="assets/js/owner-operations.js?v=operations-1"></script>
     <footer class="site-footer" aria-label="Thông tin nền tảng">
       <strong>Sân Nhà · United by football.</strong>
       <p>Chọn sân. Hẹn đội. Ra sân.</p>

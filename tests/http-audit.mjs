@@ -69,9 +69,10 @@ try {
   const protectedRoutes = routes
     .map(([, method, path, controller, action]) => {
       let roles;
-      if (controller === 'AdminController') roles = ['admin'];
-      if (controller === 'OwnerController') roles = ['owner'];
-      if (controller === 'NotificationController') roles = ['customer', 'owner'];
+      if (['AdminController', 'AdminPitchController'].includes(controller)) roles = ['admin'];
+      if (['OwnerController', 'OwnerReportController', 'OwnerOperationsController'].includes(controller)) roles = ['owner'];
+      if (controller === 'CheckinController') roles = action === 'pass' ? ['customer'] : ['owner'];
+      if (controller === 'NotificationController') roles = ['customer', 'owner', 'admin'];
       if (controller === 'AuthController' && action === 'updateProfile')
         roles = ['customer', 'owner', 'admin'];
       if (controller === 'BookingController' && !publicBooking.has(action)) roles = ['customer'];

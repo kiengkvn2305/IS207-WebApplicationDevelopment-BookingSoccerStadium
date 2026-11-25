@@ -3,6 +3,7 @@
 class Database
 {
     private static ?PDO $pdo = null;
+    private static int $transactionDepth = 0;
     private static function callRoutine(string $routine): void
     {
         $statement = self::pdo()->query("CALL $routine()");
@@ -24,19 +25,30 @@ class Database
 
     public static function beginTransaction(): bool
     {
+        if (self::$transactionDepth > 0) {
+            self::requireTransaction();
+            self::pdo()->exec('SAVEPOINT sannha_scope_' . self::$transactionDepth);
+            self::$transactionDepth++;
+            return true;
+        }
         self::callRoutine('sannha_tx_begin');
         if (!self::pdo()->inTransaction()) {
             throw new RuntimeException('The database did not start the requested transaction.');
         }
+        self::$transactionDepth = 1;
         return true;
     }
 
     public static function commit(): bool
     {
-        if (!self::pdo()->inTransaction()) {
-            throw new LogicException('Cannot commit because no database transaction is active.');
+        self::requireTransaction();
+        if (self::$transactionDepth > 1) {
+            self::pdo()->exec('RELEASE SAVEPOINT sannha_scope_' . (self::$transactionDepth - 1));
+            self::$transactionDepth--;
+            return true;
         }
         self::callRoutine('sannha_tx_commit');
+        self::$transactionDepth = 0;
         if (self::pdo()->inTransaction()) {
             throw new RuntimeException('The database transaction is still active after commit.');
         }
@@ -46,13 +58,54 @@ class Database
     public static function rollBack(): bool
     {
         if (!self::pdo()->inTransaction()) {
+            self::$transactionDepth = 0;
             return false;
         }
+        if (self::$transactionDepth > 1) {
+            $savepoint = 'sannha_scope_' . (self::$transactionDepth - 1);
+            self::pdo()->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+            self::pdo()->exec('RELEASE SAVEPOINT ' . $savepoint);
+            self::$transactionDepth--;
+            return true;
+        }
         self::callRoutine('sannha_tx_rollback');
+        self::$transactionDepth = 0;
         if (self::pdo()->inTransaction()) {
             throw new RuntimeException('The database transaction is still active after rollback.');
         }
         return true;
+    }
+
+    /** Commit the complete operation, including nested model writes, or undo it on error. */
+    public static function transaction(callable $operation): mixed
+    {
+        $parentDepth = self::$transactionDepth;
+        self::beginTransaction();
+        try {
+            $result = $operation();
+            if (self::$transactionDepth !== $parentDepth + 1) {
+                throw new LogicException('Unbalanced transaction scopes in database operation.');
+            }
+            self::commit();
+            return $result;
+        } catch (Throwable $error) {
+            // A deadlock can make InnoDB roll back the entire transaction itself.
+            if (!self::pdo()->inTransaction()) {
+                self::$transactionDepth = 0;
+            }
+            while (self::$transactionDepth > $parentDepth) {
+                self::rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private static function requireTransaction(): void
+    {
+        if (!self::pdo()->inTransaction() || self::$transactionDepth < 1) {
+            self::$transactionDepth = 0;
+            throw new LogicException('No managed database transaction is active.');
+        }
     }
 
     public static function q(string $sql, array $parameters = []): PDOStatement

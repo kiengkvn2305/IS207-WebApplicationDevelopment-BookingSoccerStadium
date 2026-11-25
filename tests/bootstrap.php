@@ -6,7 +6,7 @@ define('DB_PORT', '3308');
 define('DB_NAME', 'sannha_test');
 define('DB_USER', 'root');
 define('DB_PASS', '');
-define('SEPAY_WEBHOOK_SECRET', '');
+define('SEPAY_WEBHOOK_SECRET', getenv('SANNHA_TEST_WEBHOOK_SECRET') ?: '');
 define('APP_DEBUG', false);
 define('BASE', '');
 const OPEN_HOUR = 6;

@@ -10,6 +10,45 @@ const App = (() => {
   const money = (n) => Number(n).toLocaleString('vi-VN') + 'đ';
   const pad = (h) => String(h).padStart(2, '0') + ':00';
   const dmy = (s) => String(s).split('-').reverse().join('/');
+  const LOGIN_INTENT_KEY = 'sannha-login-intent';
+
+  function currentPath() {
+    return location.pathname + location.search + location.hash;
+  }
+
+  function rememberLoginIntent(intent = {}) {
+    try {
+      sessionStorage.setItem(
+        LOGIN_INTENT_KEY,
+        JSON.stringify({
+          ...intent,
+          returnTo: intent.returnTo || currentPath(),
+          createdAt: Date.now(),
+        })
+      );
+    } catch (_) {}
+  }
+
+  function readLoginIntent(consume = false) {
+    try {
+      const raw = sessionStorage.getItem(LOGIN_INTENT_KEY);
+      if (!raw) return null;
+      const intent = JSON.parse(raw);
+      if (!intent || Date.now() - Number(intent.createdAt) > 30 * 60 * 1000) {
+        sessionStorage.removeItem(LOGIN_INTENT_KEY);
+        return null;
+      }
+      if (consume) sessionStorage.removeItem(LOGIN_INTENT_KEY);
+      return intent;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function goToLogin(intent = {}) {
+    rememberLoginIntent(intent);
+    location.href = 'login';
+  }
 
   async function api(path, { method = 'GET', body } = {}) {
     const formData = body instanceof FormData;
@@ -27,7 +66,7 @@ const App = (() => {
       d = await res.json();
     } catch (e) {}
     if (res.status === 401) {
-      location.href = 'login';
+      goToLogin();
       throw new Error('Cần đăng nhập');
     }
     if (!res.ok) {
@@ -171,5 +210,39 @@ const App = (() => {
     }
     return r.user;
   }
-  return { $, esc, money, pad, dmy, api, flash, init, setupProfile };
+  function setupSectionNav(selector) {
+    const nav = $(selector);
+    if (!nav) return;
+    const items = [...nav.querySelectorAll('a[href^="#"]')].map((link) => {
+      const target = document.getElementById(link.hash.slice(1));
+      return { link, section: target?.closest('section') };
+    }).filter((item) => item.section);
+    function select(hash, updateUrl = true) {
+      const active = items.find((item) => item.link.hash === hash) || items[0];
+      if (!active) return;
+      items.forEach(({ link, section }) => {
+        section.hidden = section !== active.section;
+        if (section === active.section) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+      if (updateUrl) history.replaceState(null, '', active.link.hash);
+      document.dispatchEvent(new CustomEvent('sectionchange', { detail: active.link.hash }));
+    }
+    nav.addEventListener('click', (event) => {
+      const link = event.target.closest('a');
+      if (!items.some((item) => item.link === link)) return;
+      event.preventDefault();
+      select(link.hash);
+    });
+    window.addEventListener('hashchange', () => select(location.hash, false));
+    select(location.hash, false);
+  }
+  return {
+    $, esc, money, pad, dmy, api, flash, init, setupProfile,
+    rememberLoginIntent,
+    peekLoginIntent: () => readLoginIntent(false),
+    consumeLoginIntent: () => readLoginIntent(true),
+    goToLogin,
+    setupSectionNav,
+  };
 })();

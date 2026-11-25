@@ -11,7 +11,7 @@ Ngày kiểm tra: 12/11/2026. Phạm vi: cải tiến ứng dụng hiện hữu,
 - MySQL/MariaDB InnoDB: users/owner_profiles/pitches, bookings/booking_slots/unavailable_slots, vouchers/voucher_redemptions, payments/cancel_requests/sepay_webhook_events, venue_images/amenities/reviews, match_challenges/requests, notifications/audit_logs/login_attempts.
 - Chức năng thực tế: khách xem/lọc lịch, đặt sân, dùng voucher, xem lịch cá nhân, hủy hai bước; đánh giá, tìm đối thủ và cầu thủ vãng lai; chủ sân quản lý sân/ảnh/tiện ích/ngân hàng/khung giờ, hủy/đối soát; admin duyệt/khóa tài khoản, quản lý đánh giá/voucher và xem thống kê/nhật ký.
 
-Luồng đặt sân: UI chọn ngày/giờ → BookingController kiểm tra vai trò/CSRF/dữ liệu → Booking khóa và đọc lại sân khả dụng → tính giá từ DB → khóa voucher → kiểm tra giờ chủ sân đóng → ghi bookings và booking_slots, tăng lượt voucher trong cùng transaction → commit → ghi nhật ký/thông báo → UI hiển thị mã đơn. Khóa chính `(pitch_id,date,hour)` tiếp tục là ràng buộc cuối cùng chống đặt trùng.
+Luồng đặt sân: UI chọn ngày/giờ → BookingController kiểm tra vai trò/CSRF/dữ liệu → Booking khóa và đọc lại sân khả dụng → tính giá từ DB → khóa voucher → kiểm tra giờ chủ sân đóng → ghi bookings và booking_slots, tăng lượt voucher trong cùng transaction → ghi nhật ký/thông báo trong transaction ngoài → commit → UI hiển thị mã đơn. Khóa chính `(pitch_id,date,hour)` tiếp tục là ràng buộc cuối cùng chống đặt trùng.
 
 ## 2. Lỗi phát hiện và đã sửa
 
@@ -72,8 +72,8 @@ Fixtures là dữ liệu kiểm thử trên instance tạm. Kết quả không p
 - MySQL/Apache của ứng dụng ban đầu chưa chạy: API /slots tại cổng phát triển của cấu hình thật trả lỗi kết nối DB. Chỉ kiểm thử đầy đủ trên MariaDB độc lập; chưa xác nhận database hiện hữu đã có các migration nào.
 - Chưa thực hiện chuyển khoản ngân hàng hoặc webhook SePay thật; cần kiểm tra hợp đồng chữ ký/timestamp với nhà cung cấp và đúng tài khoản nhận tiền của từng chủ sân. Chưa mô phỏng toàn bộ nhánh hoàn tiền, hủy sát giờ hoặc tải ảnh trong browser.
 - Chưa regression toàn bộ luồng ghép đội/cầu thủ vãng lai và cạnh tranh duyệt người. Chưa load test, audit bảo mật độc lập hay thử tất cả trình duyệt/thiết bị.
-- Một số notification/audit được ghi sau transaction chính. Nếu bước này thất bại sau commit, client có thể nhận lỗi dù giao dịch chính thành công. Cần xử lý bằng outbox/idempotency trong một đợt có phạm vi riêng; khóa giờ vẫn ngăn đặt trùng cùng giờ.
-- Một số migration cũ có ALTER/CREATE không idempotent. Không chạy hàng loạt vào database đang có dữ liệu; schema mới chỉ dùng cho cài mới.
+- Đã xử lý trong đợt hợp nhất schema: notification/audit cùng database được đưa vào transaction nghiệp vụ; kiểm thử gây lỗi xác nhận rollback và retry webhook. Chi tiết và giới hạn hiện tại xem [SYSTEM-VERIFICATION](./SYSTEM-VERIFICATION.md).
+- Đã hợp nhất và xóa 9 migration cũ. Chỉ còn [schema.sql](../database/schema.sql) dùng cho database cài mới, trống; không import lên dữ liệu hiện hữu.
 - Ảnh hero 4K khoảng 3,95 MB; tải cục bộ và chỉ dùng ở hero, ảnh sân lazy-load. Có thể tiếp tục cung cấp AVIF/WebP và srcset trước triển khai mạng di động. Font Google và VietQR vẫn cần mạng.
 - Logo Manchester United không có giấy phép thương mại được xác nhận; dự án giáo dục không tự động có quyền dùng khi triển khai thương mại. Footer đã ghi nền tảng độc lập.
 - Chưa xác nhận MySQL 5.7/8.0; stored routine đã được chạy bằng MariaDB 10.4.32. Không đổi hệ quản trị hay kiến trúc để né vấn đề tương thích.

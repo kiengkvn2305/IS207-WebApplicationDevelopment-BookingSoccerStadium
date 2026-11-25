@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="assets/fonts/fonts.css" />
     <link rel="stylesheet" href="assets/css/style.css?v=united-2" />
     <title>Quản trị viên</title>
-    <link rel="stylesheet" href="assets/css/united.css?v=1" />
+    <link rel="stylesheet" href="assets/css/united.css?v=operations-1" />
   </head>
   <body class="united">
     <header class="top slim">
@@ -36,14 +36,14 @@
       <nav class="dashboard-nav" aria-label="Quản trị">
         <a href="#overview">Tổng quan</a><a href="#vouchers">Voucher</a
         ><a href="#accounts">Tài khoản</a><a href="#orders">Lịch đặt</a
-        ><a href="#reviews">Đánh giá</a><a href="#activity">Nhật ký</a>
+        ><a href="#reviews">Đánh giá</a><a href="#activity">Nhật ký</a><a href="#managed-pitches">Sân của chủ sân</a>
       </nav>
       <p id="flash" class="flash" hidden role="status"></p>
       <section>
         <h2 id="overview">Tổng quan</h2>
         <div class="stats" id="stats"></div>
       </section>
-      <section>
+      <section hidden>
         <h2 id="vouchers">Mã giảm giá</h2>
         <p class="hint">
           Mỗi đơn chỉ dùng một mã. Hệ thống khóa lượt dùng trong giao dịch đặt sân và kiểm tra lại
@@ -116,7 +116,7 @@
           </table>
         </div>
       </section>
-      <section>
+      <section hidden>
         <h2 id="accounts">Tài khoản</h2>
         <label
           >Tìm tài khoản<input
@@ -140,7 +140,7 @@
           </table>
         </div>
       </section>
-      <section>
+      <section hidden>
         <h2 id="orders">Đơn gần đây</h2>
         <div class="tablewrap">
           <table>
@@ -151,8 +151,6 @@
                 <th>Chủ sân</th>
                 <th>Sân</th>
                 <th>Ngày</th>
-                <th>Tiền</th>
-                <th>Giảm giá</th>
                 <th>Trạng thái</th>
               </tr>
             </thead>
@@ -160,7 +158,7 @@
           </table>
         </div>
       </section>
-      <section>
+      <section hidden>
         <h2 id="reviews">Đánh giá khách hàng</h2>
         <p class="hint">
           Ẩn đánh giá vi phạm hoặc hiển thị lại sau khi kiểm tra. Khách hàng đã đăng nhập có thể gửi
@@ -182,7 +180,7 @@
           </table>
         </div>
       </section>
-      <section>
+      <section hidden>
         <h2 id="activity">Nhật ký hoạt động</h2>
         <div class="tablewrap">
           <table>
@@ -199,10 +197,26 @@
           </table>
         </div>
       </section>
+      <section hidden>
+        <h2 id="managed-pitches">Sân của chủ sân</h2>
+        <label>Tìm chủ sân, cụm sân hoặc sân<input id="managedPitchSearch" type="search" /></label>
+        <p class="hint">Khóa sân sẽ ngừng nhận lịch mới, không xóa lịch cũ. Chủ sân và khách có lịch sắp tới sẽ nhận thông báo lý do khóa.</p>
+        <div class="tablewrap"><table><thead><tr><th>Chủ sân</th><th>Cụm sân</th><th>Sân</th><th>Trạng thái / lý do</th><th>Thao tác</th></tr></thead><tbody id="managedPitchRows"></tbody></table></div>
+      </section>
     </main>
-    <script src="assets/js/notifications.js"></script>
-    <script src="assets/js/app.js"></script>
-    <script src="assets/js/admin.js"></script>
+    <dialog id="adminPitchLockDlg">
+      <h2 id="adminPitchLockTitle">Khóa sân</h2>
+      <form id="adminPitchLockForm">
+        <p id="adminPitchLockInfo"></p>
+        <label id="adminPitchReasonLabel">Lý do khóa<textarea id="adminPitchReason" minlength="3" maxlength="500" required></textarea></label>
+        <p class="hint" id="adminPitchLockError" role="status"></p>
+        <div class="actions"><button class="btn" type="submit">Xác nhận</button><button class="btn ghost" type="button" id="cancelAdminPitchLock">Quay lại</button></div>
+      </form>
+    </dialog>
+    <script src="assets/js/notifications.js?v=operations-1"></script>
+    <script src="assets/js/app.js?v=operations-1"></script>
+    <script src="assets/js/admin.js?v=operations-1"></script>
+    <script src="assets/js/admin-pitches.js?v=operations-1"></script>
     <footer class="site-footer" aria-label="Thông tin nền tảng">
       <strong>Sân Nhà · United by football.</strong>
       <p>Chọn sân. Hẹn đội. Ra sân.</p>

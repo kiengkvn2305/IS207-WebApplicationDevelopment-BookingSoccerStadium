@@ -7,7 +7,10 @@
 - Áp dụng **PSR-12**, 4 dấu cách; khai báo visibility rõ ràng, một statement mỗi dòng, khối điều kiện có braces.
 - Controller kiểm tra request/CSRF/vai trò, gọi model và trả response. View không chứa SQL. Query dùng prepared statements qua `Database::q`.
 - Dùng tên rõ nghĩa cho code mới: `$user`, `$body`, `$parameters`, `$statement`, `$challengeId`. Giữ tên method công khai để không làm hỏng routes hoặc caller hiện hữu.
-- Với nghiệp vụ nhiều bảng, giữ chung transaction; rollback rồi ném lại exception. Với duyệt kèo, khóa kèo chung trước khi khóa từng lời mời, sau đó mới đếm người đã được nhận.
+- Với nghiệp vụ nhiều bảng, dùng `Database::transaction(callable)` bao trọn model, thông báo và audit cùng database. Callback trả dữ liệu; chỉ gọi `Http::json` sau khi transaction commit. `Http::error` ném `HttpException` để rollback trước khi router trả lỗi HTTP.
+- Scope lồng nhau dùng SAVEPOINT; commit scope con chỉ release savepoint, scope ngoài cùng mới commit thực sự. Không gọi commit/rollback thủ công bên trong callback. Các model có boundary thủ công hiện hữu dùng cùng lớp `Database` nên có thể tham gia scope của controller; không trộn với `PDO::beginTransaction` trực tiếp.
+- Với duyệt kèo, khóa kèo chung trước từng lời mời; đọc người đã được nhận bằng locking read sau khi giữ khóa để tránh snapshot cũ từ controller. Không gọi dịch vụ mạng hoặc thao tác file trong callback DB; file upload được dọn bù khi lưu metadata thất bại.
+- [schema.sql](../database/schema.sql) là nguồn duy nhất cho cấu trúc cài mới. Sửa trực tiếp định nghĩa bảng/routine, không thêm chuỗi file migration. Tạo mọi bảng trước dữ liệu demo; giữ InnoDB và các ràng buộc chống trùng giờ/lượt sử dụng.
 - Không ghép input người dùng thành SQL. Các mảnh SQL như `NULL`/`COALESCE` phải được lựa chọn từ giá trị cố định trong code.
 - Không đưa password, thông tin kết nối hoặc raw dữ liệu nhạy cảm vào response/log công khai.
 

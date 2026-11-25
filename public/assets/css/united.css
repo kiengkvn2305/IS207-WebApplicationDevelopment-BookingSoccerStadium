@@ -611,7 +611,7 @@ body.united .dashboard-nav a:hover {
     padding-left: 240px;
     position: relative;
   }
-  body.united .dashboard-nav {
+  body.united:has(.dashboard-heading) .dashboard-nav {
     position: absolute;
     left: 32px;
     top: 44px;
@@ -789,3 +789,24 @@ body.united .site-footer .asset-credit {
     scroll-behavior: auto !important;
   }
 }
+/* A single workspace panel is visible for every toolbar selection. */
+.full-width { grid-column: 1 / -1; }
+.schedule-slot.selected { outline: 3px solid #d6a944; background: #b51224; color: #fff; }
+#checkinVideo { width: 100%; max-width: 640px; background: #111; border-radius: 12px; }
+#checkinQrCanvas { display: block; max-width: 100%; height: auto; margin: 1rem auto; background: white; }
+#checkinResult { border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+.report-chart { width: 100%; overflow-x: auto; }
+.report-chart svg { display: block; width: 100%; min-width: 600px; height: auto; }
+.report-stats { grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); }
+body.united .stats.report-stats b { font-size: clamp(1.15rem,2vw,1.6rem); overflow-wrap: anywhere; }
+.kpi-progress progress { width: 100%; height: 14px; accent-color: #c52238; }
+body.united .dashboard-nav a[aria-current="page"] {
+  color: #fff;
+  background: #b51224;
+  border-color: #b51224;
+}
+.schedule-payments { grid-column: 1 / -1; min-width: 0; }
+.schedule-payment-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid #8884; }
+.schedule-payment-row p { margin: .35rem 0 0; }
+#collectQr { display: block; max-width: 100%; height: auto; margin: 1rem auto; }
+@media (max-width: 600px) { .schedule-payment-row { align-items: flex-start; flex-direction: column; } }

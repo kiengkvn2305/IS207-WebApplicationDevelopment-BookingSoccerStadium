@@ -14,13 +14,15 @@ class Router
         $h = $this->routes[$_SERVER['REQUEST_METHOD']][$path] ?? null;
         if (!$h) {
             if (strpos($path, '/api/') === 0) {
-                Http::error('Không tìm thấy.', 404);
+                Http::json(['error' => 'Không tìm thấy.'], 404);
             }
             http_response_code(404);
             exit('Không tìm thấy trang.');
         }
         try {
             (new $h[0]())->{$h[1]}();
+        } catch (HttpException $e) {
+            Http::json(['error' => $e->getMessage()], $e->status);
         } catch (Throwable $e) {
             $requestId = bin2hex(random_bytes(8));
             $details = [

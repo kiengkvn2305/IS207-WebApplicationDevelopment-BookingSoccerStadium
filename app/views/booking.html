@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="assets/fonts/fonts.css" />
     <link rel="stylesheet" href="assets/css/style.css?v=united-2" />
     <title>Đặt sân</title>
-    <link rel="stylesheet" href="assets/css/united.css?v=1" />
+    <link rel="stylesheet" href="assets/css/united.css?v=operations-1" />
   </head>
   <body class="united">
     <header class="top slim">
@@ -48,8 +48,16 @@
       </div>
     </header>
     <main class="wrap">
+      <nav id="customerToolbar" class="dashboard-nav" aria-label="Chức năng khách hàng">
+        <a href="?show=home" data-customer-view="home">Khám phá</a>
+        <a href="?show=search" data-customer-view="search">Đặt sân</a>
+        <a href="?show=matches" data-customer-view="matches">Tìm đối thủ giao hữu</a>
+        <a href="?show=players" data-customer-view="players">Đá vãng lai</a>
+        <a href="?show=history" data-customer-view="history">Lịch đặt của tôi</a>
+      </nav>
       <p id="flash" class="flash" hidden role="status"></p>
       <div id="bookingCatalog">
+        <div id="bookingIntro" hidden>
         <section class="hero" aria-labelledby="hero-heading">
           <img
             class="hero-photo"
@@ -95,6 +103,8 @@
             <p class="hint">Đang tải sân nổi bật...</p>
           </div>
         </section>
+        </div>
+        <div id="bookingSearchPanel">
         <section aria-labelledby="h-calendar">
           <h2 id="h-calendar">Lịch sân</h2>
           <div
@@ -182,6 +192,7 @@
           <div id="pitches" aria-live="polite"></div>
         </section>
       </div>
+      </div>
       <section id="matchSection" aria-labelledby="h-matches" hidden>
         <div class="history-heading">
           <div>
@@ -190,7 +201,7 @@
           </div>
           <button class="btn ghost" id="backFromMatches" type="button">← Quay lại tìm sân</button>
         </div>
-        <p class="hint">
+        <p class="hint" id="matchSectionHint">
           Xem các đội đang tìm đối thủ. Muốn đăng kèo, hãy tạo từ lịch sân còn hiệu lực trong mục
           Lịch đặt.
         </p>
@@ -264,6 +275,13 @@
       <button id="openBook" class="btn">Đặt sân</button>
     </div>
 
+    <dialog id="checkinPassDlg" class="profile-dialog">
+      <h3>Mã QR check-in sân</h3>
+      <p id="checkinPassInfo" class="summary"></p>
+      <canvas id="checkinQrCanvas" width="320" height="320" aria-label="Mã QR check-in dành cho chủ sân quét"></canvas>
+      <p class="hint">Đưa mã này cho chủ sân quét khi đến sân. Mã này không phải mã chuyển khoản; chỉ check-in trong ngày đá và trước khi hết giờ đặt.</p>
+      <div class="actions"><a id="downloadCheckinQr" class="btn ghost" download="check-in.png">Lưu ảnh QR</a><button id="closeCheckinPass" class="btn" type="button">Đóng</button></div>
+    </dialog>
     <dialog id="bookDlg">
       <h3>Xác nhận đặt sân</h3>
       <p id="summary" class="summary"></p>
@@ -582,9 +600,11 @@
         </div>
       </form>
     </dialog>
-    <script src="assets/js/notifications.js"></script>
-    <script src="assets/js/app.js"></script>
-    <script src="assets/js/booking.js"></script>
+    <script src="assets/js/notifications.js?v=operations-1"></script>
+    <script src="assets/js/app.js?v=operations-1"></script>
+    <script src="assets/js/vendor/qrcode-1.4.4.js"></script>
+    <script src="assets/js/booking-checkin-sync.js?v=checkin-live-1"></script>
+    <script src="assets/js/booking.js?v=checkin-live-1"></script>
     <footer class="site-footer" aria-label="Thông tin nền tảng">
       <strong>Sân Nhà · United by football.</strong>
       <p>Chọn sân. Hẹn đội. Ra sân.</p>

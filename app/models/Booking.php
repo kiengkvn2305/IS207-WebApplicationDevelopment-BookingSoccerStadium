@@ -20,7 +20,7 @@ class Booking
             $expired = $pdo->query("SELECT b.id,b.user_id,p.owner_id,b.code,b.date,b.start_hour,b.end_hour,p.name pitch,o.venue_name
                 FROM bookings b JOIN pitches p ON p.id=b.pitch_id
                 LEFT JOIN owner_profiles o ON o.user_id=p.owner_id
-                WHERE b.status='pending' AND b.expires_at<NOW() FOR UPDATE")->fetchAll();
+                WHERE b.status='pending' AND b.expires_at<=NOW() FOR UPDATE")->fetchAll();
             if ($expired) {
                 $ids = array_map(fn ($booking) => (int)$booking['id'], $expired);
                 $in = implode(',', $ids);
@@ -52,9 +52,7 @@ class Booking
             }
             Database::commit();
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -86,7 +84,7 @@ class Booking
             $voucher = null;
             $discount = 0;
             if ($voucherCode !== '') {
-                $voucher = Voucher::quote($voucherCode, $total, true);
+                $voucher = Voucher::quote($voucherCode, $total, true, (int)$pitch['owner_id']);
                 if (isset($voucher['error'])) {
                     Database::rollBack();
                     return ['id' => 0, 'error' => $voucher['error']];
@@ -119,17 +117,13 @@ class Booking
             Database::commit();
             return ['id' => $id, 'error' => null, 'subtotal' => $total, 'discount' => $discount, 'total' => $total - $discount];
         } catch (PDOException $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             if ((int)($e->errorInfo[1] ?? 0) === 1062) {
                 return ['id' => 0, 'error' => null];
             }
             throw $e;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -144,6 +138,7 @@ class Booking
     }
     public static function canCancel(array $b): bool
     {
+        if (!empty($b['checked_in_at'])) { return false; }
         if ($b['status'] === 'pending') {
             return strtotime((string)$b['expires_at']) > time();
         }
@@ -194,7 +189,6 @@ class Booking
     // Trả về đơn đã hủy hoặc null nếu token sai/hết hạn/không còn hủy được
     public static function confirmCancel(int $bid, int $uid, string $token): ?array
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $lockedBooking = Database::q("SELECT id FROM bookings WHERE id=? AND user_id=? FOR UPDATE", [$bid, $uid])->fetchColumn();
@@ -235,9 +229,7 @@ class Booking
             Database::commit();
             return $b;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -253,7 +245,7 @@ class Booking
     // ---- Chủ sân ----
     public static function listByOwner(int $owner): array
     {
-        return Database::q("SELECT b.id,b.code,b.date,b.start_hour,b.end_hour,b.total,b.subtotal,b.discount,v.code voucher_code,b.status,b.refund_status,b.refund_amount,
+        return Database::q("SELECT b.id,b.code,b.date,b.start_hour,b.end_hour,b.total,b.subtotal,b.discount,v.code voucher_code,b.status,b.refund_status,b.refund_amount,b.checked_in_at,
             b.cancellation_fee,b.cancelled_by,
             TIMESTAMPDIFF(SECOND,NOW(),TIMESTAMP(b.date,MAKETIME(b.start_hour,0,0))) owner_seconds_to_start,
             (b.expires_at>NOW()) live,
@@ -263,7 +255,6 @@ class Booking
     }
     public static function cancelByOwner(int $id, int $owner): ?array
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $b = Database::q("SELECT b.id,b.user_id,b.status,b.total,b.cancellation_fee,b.refund_status,
@@ -282,38 +273,41 @@ class Booking
             Database::commit();
             return ['user_id' => (int)$b['user_id'], 'refund_amount' => $refundAmount];
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
-    public static function confirmPaid(int $id, int $owner): bool
+    public static function confirmPaid(int $id, int $owner, string $method = 'vietqr', ?int $received = null, string $reference = '', bool $requireCheckin = false): bool
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
-            $b = Database::q("SELECT b.id,b.total FROM bookings b JOIN pitches p ON p.id=b.pitch_id
+            $b = Database::q("SELECT b.id,b.total,b.checked_in_at FROM bookings b JOIN pitches p ON p.id=b.pitch_id
                 WHERE b.id=? AND p.owner_id=?
                     AND (b.status='confirmed' OR (b.status='pending' AND b.expires_at>NOW())) FOR UPDATE", [$id, $owner])->fetch();
             if (!$b) {
                 Database::rollBack();
                 return false;
             }
+            if (!in_array($method, ['cash', 'bank_transfer', 'vietqr'], true)
+                || ($method === 'cash' && ($received === null || $received < (int)$b['total'] || $received > 1000000000))) {
+                Http::error('Số tiền khách đưa phải đủ tiền sân và không quá 1 tỷ đồng.', 422);
+            }
+            if ($requireCheckin && !$b['checked_in_at']) {
+                Http::error('Hãy quét mã và check-in khách trước khi thu tiền sân.', 409);
+            }
             Database::q("UPDATE bookings SET status='paid', paid_at=NOW(), confirmed_by=? WHERE id=?", [$owner, $id]);
-            Database::q("INSERT INTO payments(booking_id,amount,confirmed_by) VALUES(?,?,?)", [$id, $b['total'], $owner]);
+            Database::q('INSERT INTO payments(booking_id,amount,method,cash_received,cash_change,reference,confirmed_by) VALUES(?,?,?,?,?,?,?)',
+                [$id, $b['total'], $method, $method === 'cash' ? $received : null,
+                    $method === 'cash' ? $received - (int)$b['total'] : null, $reference ?: null, $owner]);
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
     public static function confirmCancellationFee(int $id, int $owner): bool
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $b = Database::q("SELECT b.id,b.cancellation_fee
@@ -333,15 +327,12 @@ class Booking
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
     public static function confirmFromSepay(string $transactionId, int $amount, string $type, string $date, string $content, string $referenceCode): string
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $event = Database::q(
@@ -374,7 +365,8 @@ class Booking
                         && $booking['cancel_requested_at'] && strtotime($date) >= strtotime($booking['cancel_requested_at'])
                         && $amount === (int)$booking['cancellation_fee']) {
                         Database::q("INSERT INTO payments(booking_id,amount,confirmed_by) VALUES(?,?,NULL)", [$booking['id'], $amount]);
-                        Database::q("UPDATE bookings SET refund_status='pending',refund_amount=? WHERE id=?", [$amount, $booking['id']]);
+                        Database::q("UPDATE bookings SET refund_amount=IF(refund_status='pending',refund_amount,0)+?,
+                            refund_status='pending' WHERE id=?", [$amount, $booking['id']]);
                         Database::q(
                             "UPDATE sepay_webhook_events SET booking_id=?,status='paid' WHERE transaction_id=?",
                             [$booking['id'], $transactionId]
@@ -487,23 +479,28 @@ class Booking
             Database::commit();
             return 'paid';
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
     public static function refundDone(int $id, int $owner): bool
     {
-        return Database::q("UPDATE bookings b JOIN pitches p ON p.id=b.pitch_id SET b.refund_status='done'
-            WHERE b.id=? AND p.owner_id=? AND b.refund_status='pending' AND b.refund_amount>0", [$id, $owner])->rowCount() > 0;
+        return Database::transaction(function () use ($id, $owner) {
+            $booking = Database::q("SELECT b.refund_amount FROM bookings b JOIN pitches p ON p.id=b.pitch_id
+                WHERE b.id=? AND p.owner_id=? AND b.refund_status='pending' AND b.refund_amount>0 FOR UPDATE", [$id, $owner])->fetch();
+            if (!$booking) {
+                return false;
+            }
+            Database::q('INSERT INTO booking_refunds(booking_id,amount,confirmed_by) VALUES(?,?,?)', [$id, $booking['refund_amount'], $owner]);
+            Database::q("UPDATE bookings SET refund_status='done',refunded_at=NOW() WHERE id=?", [$id]);
+            return true;
+        });
     }
 
     // ---- Admin ----
     public static function recentAll(): array
     {
-        return Database::q("SELECT b.code,b.date,b.start_hour,b.total,b.subtotal,b.discount,v.code voucher_code,b.status,p.name pitch,c.name cname,w.name wname FROM bookings b
-            LEFT JOIN vouchers v ON v.id=b.voucher_id
+        return Database::q("SELECT b.code,b.date,b.start_hour,b.status,p.name pitch,c.name cname,w.name wname FROM bookings b
             JOIN pitches p ON p.id=b.pitch_id JOIN users c ON c.id=b.user_id JOIN users w ON w.id=p.owner_id ORDER BY b.id DESC LIMIT 30")->fetchAll();
     }
 }

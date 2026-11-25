@@ -1,5 +1,9 @@
--- Sân Nhà – MySQL 5.7+/8.0 / MariaDB 10.3+
--- Nhập file:  mysql -u root -p < schema.sql
+-- Sân Nhà — schema cài mới, đã kiểm tra trên MariaDB 10.4 (XAMPP).
+-- Nguồn cấu trúc duy nhất: bảng, khóa/index, routines và dữ liệu demo.
+-- Chỉ import vào database trống; không dùng file này để nâng cấp database có dữ liệu.
+-- Nhập file: mysql -u root -p < database/schema.sql
+SET NAMES utf8mb4;
+SET time_zone = '+07:00';
 CREATE DATABASE IF NOT EXISTS san_bong CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE san_bong;
 
@@ -40,6 +44,9 @@ CREATE TABLE pitches (
   peak_price INT UNSIGNED NOT NULL,
   image_path VARCHAR(255) NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
+  edit_version INT UNSIGNED NOT NULL DEFAULT 1,
+  admin_locked TINYINT(1) NOT NULL DEFAULT 0,
+  admin_lock_reason VARCHAR(500) NULL,
   FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -55,6 +62,7 @@ CREATE TABLE vouchers (
   usage_count INT UNSIGNED NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_by INT UNSIGNED NOT NULL,
+  owner_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (created_by) REFERENCES users(id),
   INDEX idx_vouchers_active_dates (active,starts_at,ends_at)
@@ -75,10 +83,14 @@ CREATE TABLE bookings (
   status ENUM('pending','confirmed','cancel_fee_pending','paid','cancelled','expired') NOT NULL DEFAULT 'confirmed',
   refund_status ENUM('none','pending','done') NOT NULL DEFAULT 'none',
   refund_amount INT UNSIGNED NOT NULL DEFAULT 0,
+  refunded_at DATETIME NULL,
   cancellation_fee INT UNSIGNED NOT NULL DEFAULT 0,
   cancel_requested_at DATETIME NULL,
   expires_at DATETIME NOT NULL,
   paid_at DATETIME NULL,
+  checkin_token CHAR(64) NULL,
+  checked_in_at DATETIME NULL,
+  checked_in_by INT UNSIGNED NULL,
   confirmed_by INT UNSIGNED NULL,
   cancelled_at DATETIME NULL,
   cancelled_by ENUM('customer','owner') NULL,
@@ -133,13 +145,37 @@ CREATE TABLE payments (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   booking_id INT UNSIGNED NOT NULL,
   amount INT UNSIGNED NOT NULL,
-  method ENUM('vietqr') NOT NULL DEFAULT 'vietqr',
+  method ENUM('vietqr','cash','bank_transfer') NOT NULL DEFAULT 'vietqr',
+  cash_received INT UNSIGNED NULL,
+  cash_change INT UNSIGNED NULL,
+  reference VARCHAR(100) NULL,
   confirmed_by INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (booking_id) REFERENCES bookings(id)
 ) ENGINE=InnoDB;
 
 -- Hủy lịch 2 bước: bước 1 cấp token dùng 1 lần (5 phút), bước 2 phải nộp token + mật khẩu
+CREATE TABLE owner_kpi_targets (
+  owner_id INT UNSIGNED NOT NULL,
+  year SMALLINT UNSIGNED NOT NULL,
+  month TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  revenue_target BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  bookings_target INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (owner_id,year,month),
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE booking_refunds (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  booking_id INT UNSIGNED NOT NULL,
+  amount INT UNSIGNED NOT NULL,
+  confirmed_by INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+  FOREIGN KEY (confirmed_by) REFERENCES users(id),
+  INDEX idx_refund_booking_date (booking_id,created_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE cancel_requests (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   booking_id INT UNSIGNED NOT NULL,
@@ -212,18 +248,7 @@ CREATE TABLE match_requests (
   INDEX idx_match_requests_challenge (challenge_id,status,created_at)
 ) ENGINE=InnoDB;
 
--- Dữ liệu mẫu (ĐỔI MẬT KHẨU NGAY sau khi chạy thử)
--- admin@sannha.vn / Admin@12345   |   chusan@sannha.vn, khach@sannha.vn / Demo@12345
-INSERT INTO users (id,name,email,phone,password_hash,role,status) VALUES
- (1,'Quản trị viên','admin@sannha.vn','0900000001','$2y$10$gYCfqmLuVJuCq3wrnxUXfOJA7wyiGyRUHhNqRMoZxxqhZGZFvZv5u','admin','active'),
- (2,'Chủ sân Demo','chusan@sannha.vn','0900000002','$2y$10$oqYakmiaV4eqnwjWtyNCqOpEMy0JBRJ1vSEAci8UoQrJ.XMZWzWBS','owner','active'),
- (3,'Khách Demo','khach@sannha.vn','0900000003','$2y$10$oqYakmiaV4eqnwjWtyNCqOpEMy0JBRJ1vSEAci8UoQrJ.XMZWzWBS','customer','active');
-INSERT INTO owner_profiles (user_id,venue_name) VALUES (2,'Cụm sân Demo');  -- chủ sân phải tự nhập tài khoản ngân hàng thì sân mới hiện ra
-INSERT INTO pitches (owner_id,name,type,price,peak_price) VALUES
- (2,'Sân A','Sân 5 người',200000,300000),(2,'Sân B','Sân 5 người',200000,300000),(2,'Sân C','Sân 7 người',350000,500000);
- 
-
-CREATE TABLE IF NOT EXISTS venue_images (
+CREATE TABLE venue_images (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   owner_id INT UNSIGNED NOT NULL,
   image_path VARCHAR(255) NOT NULL,
@@ -232,7 +257,7 @@ CREATE TABLE IF NOT EXISTS venue_images (
   INDEX idx_venue_images_owner (owner_id,id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS venue_reviews (
+CREATE TABLE venue_reviews (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   owner_id INT UNSIGNED NOT NULL,
   user_id INT UNSIGNED NOT NULL,
@@ -249,7 +274,7 @@ CREATE TABLE IF NOT EXISTS venue_reviews (
   INDEX idx_venue_reviews_public (owner_id,visible,created_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS sepay_webhook_events (
+CREATE TABLE sepay_webhook_events (
   transaction_id BIGINT UNSIGNED PRIMARY KEY,
   booking_id INT UNSIGNED NULL,
   transfer_amount BIGINT UNSIGNED NOT NULL,
@@ -263,12 +288,8 @@ CREATE TABLE IF NOT EXISTS sepay_webhook_events (
   INDEX idx_sepay_booking_status (booking_id,status)
 ) ENGINE=InnoDB;
 
--- MariaDB/MySQL procedures centralize transaction boundaries used by the PHP models.
--- Re-runnable: these routines are replaced on every migration run.
-DROP PROCEDURE IF EXISTS sannha_tx_begin;
-DROP PROCEDURE IF EXISTS sannha_tx_commit;
-DROP PROCEDURE IF EXISTS sannha_tx_rollback;
-DROP FUNCTION IF EXISTS sannha_cancel_fee;
+-- Routines cho transaction và quy tắc tính phí hủy.
+-- Các procedure điều khiển transaction gốc; PHP dùng SAVEPOINT cho scope lồng nhau.
 
 DELIMITER //
 
@@ -302,3 +323,16 @@ NO SQL
 RETURN FLOOR((CAST(total_amount AS DECIMAL(20,0)) * 70 + 50) / 100)//
 
 DELIMITER ;
+
+-- Seed chỉ chạy sau khi toàn bộ bảng và routines đã được tạo.
+START TRANSACTION;
+-- Dữ liệu mẫu (ĐỔI MẬT KHẨU NGAY sau khi chạy thử)
+-- admin@sannha.vn / Admin@12345   |   chusan@sannha.vn, khach@sannha.vn / Demo@12345
+INSERT INTO users (id,name,email,phone,password_hash,role,status) VALUES
+ (1,'Quản trị viên','admin@sannha.vn','0900000001','$2y$10$gYCfqmLuVJuCq3wrnxUXfOJA7wyiGyRUHhNqRMoZxxqhZGZFvZv5u','admin','active'),
+ (2,'Chủ sân Demo','chusan@sannha.vn','0900000002','$2y$10$oqYakmiaV4eqnwjWtyNCqOpEMy0JBRJ1vSEAci8UoQrJ.XMZWzWBS','owner','active'),
+ (3,'Khách Demo','khach@sannha.vn','0900000003','$2y$10$oqYakmiaV4eqnwjWtyNCqOpEMy0JBRJ1vSEAci8UoQrJ.XMZWzWBS','customer','active');
+INSERT INTO owner_profiles (user_id,venue_name) VALUES (2,'Cụm sân Demo');  -- chủ sân phải tự nhập tài khoản ngân hàng thì sân mới hiện ra
+INSERT INTO pitches (owner_id,name,type,price,peak_price) VALUES
+ (2,'Sân A','Sân 5 người',200000,300000),(2,'Sân B','Sân 5 người',200000,300000),(2,'Sân C','Sân 7 người',350000,500000);
+COMMIT;

@@ -27,7 +27,11 @@
     submit.disabled = true;
     try {
       const r = await api('login', { method: 'POST', body: data(e.target) });
-      location.href = r.redirect;
+      const intent = App.peekLoginIntent();
+      if (intent?.returnTo && !new URL(intent.returnTo, location.href).pathname.endsWith('/dat-san')) {
+        App.consumeLoginIntent();
+      }
+      location.href = intent?.returnTo || r.redirect;
     } catch (err) {
       flash(err.message, 'err');
     } finally {

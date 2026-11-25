@@ -33,8 +33,8 @@ class User
     public static function create(string $name, string $email, string $phone, string $pw, string $role, string $venue): bool
     {
         $pdo = Database::pdo();
+        Database::beginTransaction();
         try {
-            Database::beginTransaction();
             Database::q(
                 "INSERT INTO users(name,email,phone,password_hash,role,status) VALUES(?,?,?,?,?,?)",
                 [$name, $email, $phone, password_hash($pw, PASSWORD_DEFAULT), $role, $role === 'owner' ? 'pending' : 'active']
@@ -42,22 +42,19 @@ class User
             $id = (int)$pdo->lastInsertId();
             if ($role === 'owner') {
                 Database::q("INSERT INTO owner_profiles(user_id,venue_name) VALUES(?,?)", [$id, mb_substr($venue, 0, 100)]);
+                Notification::admins('Chủ sân mới chờ duyệt', $name . ' vừa đăng ký cụm sân ' . $venue . '.', 'admin#accounts');
             }
-            Database::commit();
             Audit::log('register', $role, $id);
+            Database::commit();
             return true;
         } catch (PDOException $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
-            if ((string)$e->getCode() === '23000') {
+            Database::rollBack();
+            if ((int)($e->errorInfo[1] ?? 0) === 1062) {
                 return false;
             }
             throw $e;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -95,7 +92,6 @@ class User
         return Database::q("SELECT (SELECT COUNT(*) FROM users WHERE role='customer') customers,
             (SELECT COUNT(*) FROM users WHERE role='owner' AND status='active') owners,
             (SELECT COUNT(*) FROM users WHERE role='owner' AND status='pending') pending_owners,
-            (SELECT COUNT(*) FROM bookings WHERE status='paid') paid,
-            (SELECT COALESCE(SUM(total),0) FROM bookings WHERE status='paid') revenue")->fetch();
+            (SELECT COUNT(*) FROM bookings WHERE status='paid') paid")->fetch();
     }
 }

@@ -63,7 +63,7 @@ class Venue
             GROUP_CONCAT(DISTINCT p.type ORDER BY p.type SEPARATOR ', ') pitch_types
             FROM owner_profiles o
             JOIN users u ON u.id=o.user_id AND u.role='owner' AND u.status='active'
-            JOIN pitches p ON p.owner_id=o.user_id AND p.active=1
+            JOIN pitches p ON p.owner_id=o.user_id AND p.active=1 AND p.admin_locked=0
             JOIN (SELECT owner_id,AVG(rating) average,COUNT(*) count FROM venue_reviews
                 WHERE visible=1 GROUP BY owner_id) r ON r.owner_id=o.user_id
             WHERE o.account_no IS NOT NULL AND o.account_no<>''
@@ -91,7 +91,6 @@ class Venue
 
     public static function addImage(int $ownerId, string $path): bool
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             if (!Database::q("SELECT user_id FROM owner_profiles WHERE user_id=? FOR UPDATE", [$ownerId])->fetch()) {
@@ -107,16 +106,13 @@ class Venue
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
 
     public static function deleteImage(int $imageId, int $ownerId): ?string
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             if (!Database::q("SELECT user_id FROM owner_profiles WHERE user_id=? FOR UPDATE", [$ownerId])->fetch()) {
@@ -135,9 +131,7 @@ class Venue
             Database::commit();
             return $row['image_path'];
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -145,11 +139,9 @@ class Venue
     public static function saveAmenities(int $ownerId, array $amenities): void
     {
         $amenities = array_values(array_unique(array_filter(array_map('trim', $amenities), fn ($amenity) => $amenity !== '')));
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             if (!Database::q("SELECT user_id FROM owner_profiles WHERE user_id=? FOR UPDATE", [$ownerId])->fetch()) {
-                Database::rollBack();
                 throw new RuntimeException('Không tìm thấy hồ sơ cụm sân.');
             }
             Database::q("DELETE FROM venue_amenities WHERE owner_id=?", [$ownerId]);
@@ -158,9 +150,7 @@ class Venue
             }
             Database::commit();
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }

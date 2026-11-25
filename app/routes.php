@@ -18,6 +18,17 @@ $r->add('POST', '/api/notifications/read', 'NotificationController', 'markRead')
 $r->add('POST', '/api/notifications/unread', 'NotificationController', 'markUnread');
 $r->add('POST', '/api/notifications/read-all', 'NotificationController', 'markAllRead');
 $r->add('POST', '/api/notifications/unread-all', 'NotificationController', 'markAllUnread');
+$r->add('POST', '/api/notifications/delete', 'NotificationController', 'delete');
+$r->add('POST', '/api/checkin-pass', 'CheckinController', 'pass');
+$r->add('POST', '/api/owner/checkin-lookup', 'CheckinController', 'lookup');
+$r->add('POST', '/api/owner/checkin', 'CheckinController', 'confirm');
+$r->add('POST', '/api/owner/pitch-details', 'OwnerOperationsController', 'editPitch');
+$r->add('POST', '/api/owner/block-slots', 'OwnerOperationsController', 'blockSlots');
+$r->add('GET', '/api/owner/vouchers', 'OwnerOperationsController', 'vouchers');
+$r->add('POST', '/api/owner/voucher', 'OwnerOperationsController', 'createVoucher');
+$r->add('POST', '/api/owner/voucher-toggle', 'OwnerOperationsController', 'toggleVoucher');
+$r->add('GET', '/api/admin/pitches', 'AdminPitchController', 'list');
+$r->add('POST', '/api/admin/pitch-lock', 'AdminPitchController', 'lock');
 // --- API người đặt sân ---
 $r->add('GET', '/api/slots', 'BookingController', 'slots');
 $r->add('GET', '/api/reviews', 'BookingController', 'reviews');
@@ -37,6 +48,7 @@ $r->add('GET', '/api/pay', 'BookingController', 'pay');
 $r->add('GET', '/api/status', 'BookingController', 'status');
 $r->add('GET', '/api/cancel-fee-pay', 'BookingController', 'cancelFeePay');
 $r->add('GET', '/api/my-bookings', 'BookingController', 'mine');
+$r->add('GET', '/api/booking-updates', 'BookingController', 'updates');
 $r->add('POST', '/api/webhooks/sepay', 'BookingController', 'sepayWebhook');
 $r->add('POST', '/api/cancel-start', 'BookingController', 'cancelStart');
 $r->add('POST', '/api/cancel-confirm', 'BookingController', 'cancelConfirm');
@@ -47,6 +59,11 @@ $r->add('POST', '/api/owner/venue-details', 'OwnerController', 'saveVenueDetails
 $r->add('POST', '/api/owner/venue-image', 'OwnerController', 'venueImage');
 $r->add('POST', '/api/owner/venue-image-delete', 'OwnerController', 'deleteVenueImage');
 $r->add('POST', '/api/owner/pitch', 'OwnerController', 'addPitch');
+$r->add('POST', '/api/owner/pitch-prices', 'OwnerController', 'updatePrices');
+$r->add('GET', '/api/owner/payment-info', 'OwnerController', 'paymentInfo');
+$r->add('GET', '/api/owner/reports', 'OwnerReportController', 'overview');
+$r->add('POST', '/api/owner/kpi', 'OwnerReportController', 'saveTarget');
+$r->add('GET', '/api/owner/export', 'OwnerReportController', 'export');
 $r->add('POST', '/api/owner/pitch-toggle', 'OwnerController', 'togglePitch');
 $r->add('POST', '/api/owner/pitch-image', 'OwnerController', 'pitchImage');
 $r->add('POST', '/api/owner/unavailable-slot', 'OwnerController', 'unavailableSlot');

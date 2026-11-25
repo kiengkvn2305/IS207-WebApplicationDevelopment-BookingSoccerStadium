@@ -119,12 +119,14 @@ class BookingController extends Controller
             || $comment === '' || mb_strlen($comment) > 1000) {
             Http::error('Chọn số sao từ 1 đến 5 và nhập bình luận tối đa 1.000 ký tự.', 422);
         }
-        if (!Venue::saveReview($ownerId, (int)$user['id'], $rating, $comment)) {
-            Http::error('Không tìm thấy cụm sân.', 404);
-        }
-        Notification::notifyReviewOwner($ownerId, (string)$user['name'], (int)$rating);
-        Audit::log('venue_review', "venue #$ownerId");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($ownerId, $user, $rating, $comment) {
+            if (!Venue::saveReview($ownerId, (int)$user['id'], $rating, $comment)) {
+                Http::error('Không tìm thấy cụm sân.', 404);
+            }
+            Notification::notifyReviewOwner($ownerId, (string)$user['name'], (int)$rating);
+            Audit::log('venue_review', "venue #$ownerId");
+            return ['ok' => true];
+        }));
     }
 
     public function matches(): void
@@ -156,17 +158,19 @@ class BookingController extends Controller
             || $playersNeeded === false || $playersNeeded < 0 || $playersNeeded > 30) {
             Http::error('Kiểm tra thông tin đội và số cầu thủ cần tìm (0–30).', 422);
         }
-        if (!MatchChallenge::create($bookingId, (int)$user['id'], $teamName, $phone, $description, $playersNeeded)) {
-            Http::error('Chỉ có thể đăng kèo từ lịch còn hiệu lực; kèo đang mở hoặc đã ghép không thể đăng lại.', 409);
-        }
-        Notification::notifyBookingCustomer($bookingId, 'Đã đăng kèo giao hữu', 'Kèo tìm đối thủ/đá vãng lai của bạn đã được đăng.');
-        Notification::notifyBookingOwner(
-            $bookingId,
-            'Khách đã đăng kèo giao hữu',
-            'Khách hàng đăng kèo tìm đối thủ hoặc nhận người đá vãng lai từ lịch sân.'
-        );
-        Audit::log('match_create', "booking #$bookingId");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($bookingId, $user, $teamName, $phone, $description, $playersNeeded) {
+            if (!MatchChallenge::create($bookingId, (int)$user['id'], $teamName, $phone, $description, $playersNeeded)) {
+                Http::error('Chỉ có thể đăng kèo từ lịch còn hiệu lực; kèo đang mở hoặc đã ghép không thể đăng lại.', 409);
+            }
+            Notification::notifyBookingCustomer($bookingId, 'Đã đăng kèo giao hữu', 'Kèo tìm đối thủ/đá vãng lai của bạn đã được đăng.');
+            Notification::notifyBookingOwner(
+                $bookingId,
+                'Khách đã đăng kèo giao hữu',
+                'Khách hàng đăng kèo tìm đối thủ hoặc nhận người đá vãng lai từ lịch sân.'
+            );
+            Audit::log('match_create', "booking #$bookingId");
+            return ['ok' => true];
+        }));
     }
 
     public function requestMatch(): void
@@ -181,15 +185,17 @@ class BookingController extends Controller
             || !preg_match('/^(0|\\+84)\\d{9}$/', $phone) || mb_strlen($message) > 300) {
             Http::error('Kiểm tra tên đội, số điện thoại và lời nhắn.', 422);
         }
-        if (!MatchChallenge::request($challengeId, (int)$user['id'], $teamName, $phone, $message)) {
-            Http::error('Kèo đã đóng, không thể tự gửi lời thách đấu hoặc bạn đã gửi lời mời trước đó.', 409);
-        }
-        $creatorId = Notification::challengeCreator($challengeId);
-        if ($creatorId !== null) {
-            Notification::create($creatorId, 'Có đội gửi lời thách đấu', "$teamName muốn ghép đội với kèo của bạn.", 'dat-san?show=matches');
-        }
-        Audit::log('match_request', "challenge #$challengeId");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($challengeId, $user, $teamName, $phone, $message) {
+            if (!MatchChallenge::request($challengeId, (int)$user['id'], $teamName, $phone, $message)) {
+                Http::error('Kèo đã đóng, không thể tự gửi lời thách đấu hoặc bạn đã gửi lời mời trước đó.', 409);
+            }
+            $creatorId = Notification::challengeCreator($challengeId);
+            if ($creatorId !== null) {
+                Notification::create($creatorId, 'Có đội gửi lời thách đấu', "$teamName muốn ghép đội với kèo của bạn.", 'dat-san?show=matches');
+            }
+            Audit::log('match_request', "challenge #$challengeId");
+            return ['ok' => true];
+        }));
     }
 
     public function decideMatchRequest(): void
@@ -201,46 +207,48 @@ class BookingController extends Controller
         if ($requestId < 1 || !in_array($action, ['accept', 'decline'], true)) {
             Http::error('Yêu cầu không hợp lệ.', 422);
         }
-        $request = Notification::matchRequestContext($requestId);
-        $otherApplicants = $action === 'accept' && $request
-            ? Notification::pendingMatchApplicants((int)$request['challenge_id'], 'opponent') : [];
-        if (!MatchChallenge::decide($requestId, (int)$user['id'], $action)) {
-            Http::error('Kèo đã đóng, đã đến giờ đá hoặc lời thách đấu không còn hợp lệ.', 409);
-        }
-        if ($request) {
-            $accepted = $action === 'accept';
-            Notification::create(
-                (int)$request['applicant_id'],
-                $accepted ? 'Lời thách đấu được chấp nhận' : 'Lời thách đấu chưa được chấp nhận',
-                $accepted ? 'Đội ' . $request['team_name'] . ' đã được ghép với kèo.' : 'Đội tạo kèo đã từ chối lời thách đấu của bạn.',
-                'dat-san?show=matches'
-            );
-            if ($accepted) {
-                foreach ($otherApplicants as $applicantId) {
-                    if ((int)$applicantId !== (int)$request['applicant_id']) {
+        Http::json(Database::transaction(function () use ($requestId, $action, $user) {
+            $request = Notification::matchRequestContext($requestId);
+            $otherApplicants = $action === 'accept' && $request
+                ? Notification::pendingMatchApplicants((int)$request['challenge_id'], 'opponent') : [];
+            if (!MatchChallenge::decide($requestId, (int)$user['id'], $action)) {
+                Http::error('Kèo đã đóng, đã đến giờ đá hoặc lời thách đấu không còn hợp lệ.', 409);
+            }
+            if ($request) {
+                $accepted = $action === 'accept';
+                Notification::create(
+                    (int)$request['applicant_id'],
+                    $accepted ? 'Lời thách đấu được chấp nhận' : 'Lời thách đấu chưa được chấp nhận',
+                    $accepted ? 'Đội ' . $request['team_name'] . ' đã được ghép với kèo.' : 'Đội tạo kèo đã từ chối lời thách đấu của bạn.',
+                    'dat-san?show=matches'
+                );
+                if ($accepted) {
+                    foreach ($otherApplicants as $applicantId) {
+                        if ((int)$applicantId !== (int)$request['applicant_id']) {
+                            Notification::create(
+                                (int)$applicantId,
+                                'Kèo đã ghép với đội khác',
+                                'Lời thách đấu của bạn đã đóng vì đội tạo kèo chọn đối thủ khác.',
+                                'dat-san?show=matches'
+                            );
+                        }
+                    }
+                }
+                if ($accepted) {
+                    $ownerId = Notification::challengeOwner((int)$request['challenge_id']);
+                    if ($ownerId !== null) {
                         Notification::create(
-                            (int)$applicantId,
-                            'Kèo đã ghép với đội khác',
-                            'Lời thách đấu của bạn đã đóng vì đội tạo kèo chọn đối thủ khác.',
-                            'dat-san?show=matches'
+                            $ownerId,
+                            'Kèo giao hữu đã ghép đội',
+                            'Hai đội đã được ghép với nhau.',
+                            'chu-san'
                         );
                     }
                 }
             }
-            if ($accepted) {
-                $ownerId = Notification::challengeOwner((int)$request['challenge_id']);
-                if ($ownerId !== null) {
-                    Notification::create(
-                        $ownerId,
-                        'Kèo giao hữu đã ghép đội',
-                        'Hai đội đã được ghép với nhau.',
-                        'chu-san'
-                    );
-                }
-            }
-        }
-        Audit::log('match_request_' . $action, "request #$requestId");
-        Http::json(['ok' => true]);
+            Audit::log('match_request_' . $action, "request #$requestId");
+            return ['ok' => true];
+        }));
     }
 
     public function requestGuestPlayer(): void
@@ -255,15 +263,17 @@ class BookingController extends Controller
             || !preg_match('/^(0|\\+84)\\d{9}$/', $phone) || mb_strlen($message) > 300) {
             Http::error('Kiểm tra tên, số điện thoại và lời nhắn của bạn.', 422);
         }
-        if (!MatchChallenge::request($challengeId, (int)$user['id'], $teamName, $phone, $message, true)) {
-            Http::error('Đội đã ngừng nhận người, đã đủ chỗ, hoặc bạn đã gửi yêu cầu trước đó.', 409);
-        }
-        $creatorId = Notification::challengeCreator($challengeId);
-        if ($creatorId !== null) {
-            Notification::create($creatorId, 'Có người xin đá vãng lai', "$teamName gửi yêu cầu tham gia đội của bạn.", 'dat-san?show=matches');
-        }
-        Audit::log('guest_player_request', "challenge #$challengeId");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($challengeId, $user, $teamName, $phone, $message) {
+            if (!MatchChallenge::request($challengeId, (int)$user['id'], $teamName, $phone, $message, true)) {
+                Http::error('Đội đã ngừng nhận người, đã đủ chỗ, hoặc bạn đã gửi yêu cầu trước đó.', 409);
+            }
+            $creatorId = Notification::challengeCreator($challengeId);
+            if ($creatorId !== null) {
+                Notification::create($creatorId, 'Có người xin đá vãng lai', "$teamName gửi yêu cầu tham gia đội của bạn.", 'dat-san?show=matches');
+            }
+            Audit::log('guest_player_request', "challenge #$challengeId");
+            return ['ok' => true];
+        }));
     }
 
     public function decideGuestPlayer(): void
@@ -275,31 +285,33 @@ class BookingController extends Controller
         if ($requestId < 1 || !in_array($action, ['accept', 'decline', 'remove'], true)) {
             Http::error('Yêu cầu không hợp lệ.', 422);
         }
-        $request = Notification::matchRequestContext($requestId);
-        if (!MatchChallenge::decidePlayerRequest($requestId, (int)$user['id'], $action)) {
-            Http::error('Kèo đã đóng, đã đến giờ đá hoặc không còn chỗ để nhận người.', 409);
-        }
-        if ($request) {
-            $title = $action === 'accept' ? 'Yêu cầu đá vãng lai được duyệt'
-                : ($action === 'remove' ? 'Bạn đã được xóa khỏi đội' : 'Yêu cầu đá vãng lai bị từ chối');
-            $message = $action === 'accept' ? 'Đội trưởng đã nhận bạn vào đội ' . $request['team_name'] . '.'
-                : ($action === 'remove' ? 'Đội trưởng đã cập nhật danh sách và bạn không còn trong đội ' . $request['team_name'] . '.'
-                    : 'Đội trưởng chưa thể nhận bạn vào đội ' . $request['team_name'] . '.');
-            Notification::create((int)$request['applicant_id'], $title, $message, 'dat-san?show=matches');
-            if ($action === 'accept') {
-                $ownerId = Notification::challengeOwner((int)$request['challenge_id']);
-                if ($ownerId !== null) {
-                    Notification::create(
-                        $ownerId,
-                        'Đội đã nhận cầu thủ đá vãng lai',
-                        'Đội trưởng đã duyệt thêm người tham gia.',
-                        'chu-san'
-                    );
+        Http::json(Database::transaction(function () use ($requestId, $action, $user) {
+            $request = Notification::matchRequestContext($requestId);
+            if (!MatchChallenge::decidePlayerRequest($requestId, (int)$user['id'], $action)) {
+                Http::error('Kèo đã đóng, đã đến giờ đá hoặc không còn chỗ để nhận người.', 409);
+            }
+            if ($request) {
+                $title = $action === 'accept' ? 'Yêu cầu đá vãng lai được duyệt'
+                    : ($action === 'remove' ? 'Bạn đã được xóa khỏi đội' : 'Yêu cầu đá vãng lai bị từ chối');
+                $message = $action === 'accept' ? 'Đội trưởng đã nhận bạn vào đội ' . $request['team_name'] . '.'
+                    : ($action === 'remove' ? 'Đội trưởng đã cập nhật danh sách và bạn không còn trong đội ' . $request['team_name'] . '.'
+                        : 'Đội trưởng chưa thể nhận bạn vào đội ' . $request['team_name'] . '.');
+                Notification::create((int)$request['applicant_id'], $title, $message, 'dat-san?show=matches');
+                if ($action === 'accept') {
+                    $ownerId = Notification::challengeOwner((int)$request['challenge_id']);
+                    if ($ownerId !== null) {
+                        Notification::create(
+                            $ownerId,
+                            'Đội đã nhận cầu thủ đá vãng lai',
+                            'Đội trưởng đã duyệt thêm người tham gia.',
+                            'chu-san'
+                        );
+                    }
                 }
             }
-        }
-        Audit::log('guest_player_' . $action, "request #$requestId");
-        Http::json(['ok' => true]);
+            Audit::log('guest_player_' . $action, "request #$requestId");
+            return ['ok' => true];
+        }));
     }
 
     public function manageGuestPlayers(): void
@@ -318,28 +330,32 @@ class BookingController extends Controller
         if ($challengeId < 1 || !in_array($action, ['capacity', 'open', 'close'], true)) {
             Http::error('Yêu cầu không hợp lệ.', 422);
         }
-        if (!MatchChallenge::manageGuestPlayers($challengeId, (int)$user['id'], $action, $playersNeeded)) {
-            Http::error('Không thể cập nhật danh sách nhận người; số lượng mới không được ít hơn số người đã duyệt.', 409);
-        }
-        $messages = [
-            'capacity' => 'Đội đã cập nhật số lượng cầu thủ đá vãng lai cần tìm.',
-            'open' => 'Đội đã mở lại đăng ký đá vãng lai.',
-            'close' => 'Đội đã tạm ngừng nhận yêu cầu đá vãng lai.'
-        ];
-        Notification::notifyChallengeApplicants($challengeId, 'Cập nhật kèo đá vãng lai', $messages[$action]);
-        Audit::log('guest_player_manage_' . $action, "challenge #$challengeId");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($challengeId, $user, $action, $playersNeeded) {
+            if (!MatchChallenge::manageGuestPlayers($challengeId, (int)$user['id'], $action, $playersNeeded)) {
+                Http::error('Không thể cập nhật danh sách nhận người; số lượng mới không được ít hơn số người đã duyệt.', 409);
+            }
+            $messages = [
+                'capacity' => 'Đội đã cập nhật số lượng cầu thủ đá vãng lai cần tìm.',
+                'open' => 'Đội đã mở lại đăng ký đá vãng lai.',
+                'close' => 'Đội đã tạm ngừng nhận yêu cầu đá vãng lai.'
+            ];
+            Notification::notifyChallengeApplicants($challengeId, 'Cập nhật kèo đá vãng lai', $messages[$action]);
+            Audit::log('guest_player_manage_' . $action, "challenge #$challengeId");
+            return ['ok' => true];
+        }));
     }
 
     public function cancelMatch(): void
     {
         $user = $this->guard(['customer']);
         $id = (int)($this->body()['challenge_id'] ?? 0);
-        if (!MatchChallenge::cancel($id, (int)$user['id'])) {
-            Http::error('Chỉ người tạo mới có thể đóng kèo đang mở.', 409);
-        }
-        Audit::log('match_cancel', "challenge #$id");
-        Http::json(['ok' => true]);
+        Http::json(Database::transaction(function () use ($id, $user) {
+            if (!MatchChallenge::cancel($id, (int)$user['id'])) {
+                Http::error('Chỉ người tạo mới có thể đóng kèo đang mở.', 409);
+            }
+            Audit::log('match_cancel', "challenge #$id");
+            return ['ok' => true];
+        }));
     }
 
     // Keep blocked hours visible so customers can see availability and the owner's reason.
@@ -366,29 +382,31 @@ class BookingController extends Controller
         if (mb_strlen($voucherCode) > 32) {
             Http::error('Mã giảm giá không hợp lệ.', 422);
         }
-        $result = Booking::create((int)$u['id'], $pitch, $date, $hours, $voucherCode);
-        if ($result['error'] !== null) {
-            Http::error($result['error'], 422);
-        }
-        $id = (int)$result['id'];
-        if (!$id) {
-            Http::error('Khung giờ vừa được đặt hoặc chủ sân đã gỡ khỏi lịch. Vui lòng chọn lại.', 409);
-        }
-        $bk = Booking::mine($id, (int)$u['id']);
-        Audit::log('book', $bk['code']);
-        Notification::notifyBookingParties(
-            $id,
-            'Đặt sân thành công',
-            'Lịch đặt sân của bạn đã được xác nhận.',
-            'Có lịch đặt sân mới',
-            'Khách hàng vừa đặt sân của bạn.'
-        );
-        Http::json(['booking' => [
-            'id' => (int)$bk['id'], 'code' => $bk['code'], 'date' => $bk['date'],
-            'start_hour' => (int)$bk['start_hour'], 'end_hour' => (int)$bk['end_hour'],
-            'subtotal' => (int)$bk['subtotal'], 'discount' => (int)$bk['discount'],
-            'total' => (int)$bk['total'], 'status' => $bk['status']
-        ]]);
+        Http::json(Database::transaction(function () use ($u, $pitch, $date, $hours, $voucherCode) {
+            $result = Booking::create((int)$u['id'], $pitch, $date, $hours, $voucherCode);
+            if ($result['error'] !== null) {
+                Http::error($result['error'], 422);
+            }
+            $id = (int)$result['id'];
+            if (!$id) {
+                Http::error('Khung giờ vừa được đặt hoặc chủ sân đã gỡ khỏi lịch. Vui lòng chọn lại.', 409);
+            }
+            $bk = Booking::mine($id, (int)$u['id']);
+            Audit::log('book', $bk['code']);
+            Notification::notifyBookingParties(
+                $id,
+                'Đặt sân thành công',
+                'Lịch đặt sân của bạn đã được xác nhận.',
+                'Có lịch đặt sân mới',
+                'Khách hàng vừa đặt sân của bạn.'
+            );
+            return ['booking' => [
+                'id' => (int)$bk['id'], 'code' => $bk['code'], 'date' => $bk['date'],
+                'start_hour' => (int)$bk['start_hour'], 'end_hour' => (int)$bk['end_hour'],
+                'subtotal' => (int)$bk['subtotal'], 'discount' => (int)$bk['discount'],
+                'total' => (int)$bk['total'], 'status' => $bk['status']
+            ]];
+        }));
     }
 
     public function quoteVoucher(): void
@@ -401,7 +419,7 @@ class BookingController extends Controller
             Http::error('Mã giảm giá không hợp lệ.', 422);
         }
         $subtotal = array_sum(array_map(fn ($hour) => Pitch::price($pitch, $hour), $hours));
-        $quote = Voucher::quote($code, $subtotal);
+        $quote = Voucher::quote($code, $subtotal, false, (int)$pitch['owner_id']);
         if (isset($quote['error'])) {
             Http::error($quote['error'], 422);
         }
@@ -473,49 +491,61 @@ class BookingController extends Controller
         }
 
         // SePay dùng id=0 cho webhook gửi thử; chỉ xác nhận giao dịch thật có ID dương.
-        $transactionId = ltrim((string)$payload['id'], '0');
-        if ($transactionId !== '') {
-            if (isset($payload['content']) && !is_string($payload['content'])) {
-                Http::error('Nội dung giao dịch không hợp lệ.', 400);
-            }
-            if (isset($payload['referenceCode']) && !is_scalar($payload['referenceCode'])) {
-                Http::error('Mã tham chiếu không hợp lệ.', 400);
-            }
-            $result = Booking::confirmFromSepay(
-                $transactionId,
-                (int)$payload['transferAmount'],
-                (string)$payload['transferType'],
-                $date->format('Y-m-d H:i:s'),
-                (string)($payload['content'] ?? ''),
-                (string)($payload['referenceCode'] ?? '')
-            );
-            if ($result === 'paid') {
-                Audit::log('sepay_payment', (string)$payload['id']);
-            }
-            if ($result === 'paid' && preg_match('/\\b(?:HUY\\s+)?SAN\\s+([A-Z0-9]{8})\\b/i', (string)($payload['content'] ?? ''), $matches)) {
-                $bookingId = Notification::bookingIdByCode(strtoupper($matches[1]));
-                if ($bookingId !== null) {
-                    $isCancellationFee = preg_match('/\\bHUY\\s+SAN\\b/i', (string)($payload['content'] ?? '')) === 1;
-                    $customerMessage = $isCancellationFee
-                        ? 'Đã nhận và xác nhận tự động phí hủy sân của bạn.'
-                        : 'Giao dịch thanh toán sân của bạn đã được xác nhận tự động.';
-                    $ownerMessage = $isCancellationFee
-                        ? 'Đã nhận phí hủy sân qua chuyển khoản.'
-                        : 'Đã nhận thanh toán sân qua chuyển khoản.';
-                    Notification::notifyBookingParties(
-                        $bookingId,
-                        'Đã xác nhận giao dịch',
-                        $customerMessage,
-                        'Đã nhận thanh toán',
-                        $ownerMessage
-                    );
-                    if ($isCancellationFee) {
-                        Notification::notifyBookingChallenges($bookingId);
+        Http::json(Database::transaction(function () use ($payload, $date) {
+            $transactionId = ltrim((string)$payload['id'], '0');
+            if ($transactionId !== '') {
+                if (isset($payload['content']) && !is_string($payload['content'])) {
+                    Http::error('Nội dung giao dịch không hợp lệ.', 400);
+                }
+                if (isset($payload['referenceCode']) && !is_scalar($payload['referenceCode'])) {
+                    Http::error('Mã tham chiếu không hợp lệ.', 400);
+                }
+                $result = Booking::confirmFromSepay(
+                    $transactionId,
+                    (int)$payload['transferAmount'],
+                    (string)$payload['transferType'],
+                    $date->format('Y-m-d H:i:s'),
+                    (string)($payload['content'] ?? ''),
+                    (string)($payload['referenceCode'] ?? '')
+                );
+                if ($result === 'paid') {
+                    Audit::log('sepay_payment', (string)$payload['id']);
+                }
+                if ($result === 'paid' && preg_match('/\\b(?:HUY\\s+)?SAN\\s+([A-Z0-9]{8})\\b/i', (string)($payload['content'] ?? ''), $matches)) {
+                    $bookingId = Notification::bookingIdByCode(strtoupper($matches[1]));
+                    if ($bookingId !== null) {
+                        $isCancellationFee = preg_match('/\\bHUY\\s+SAN\\b/i', (string)($payload['content'] ?? '')) === 1;
+                        $customerMessage = $isCancellationFee
+                            ? 'Đã nhận và xác nhận tự động phí hủy sân của bạn.'
+                            : 'Giao dịch thanh toán sân của bạn đã được xác nhận tự động.';
+                        $ownerMessage = $isCancellationFee
+                            ? 'Đã nhận phí hủy sân qua chuyển khoản.'
+                            : 'Đã nhận thanh toán sân qua chuyển khoản.';
+                        Notification::notifyBookingParties(
+                            $bookingId,
+                            'Đã xác nhận giao dịch',
+                            $customerMessage,
+                            'Đã nhận thanh toán',
+                            $ownerMessage
+                        );
+                        if ($isCancellationFee) {
+                            Notification::notifyBookingChallenges($bookingId);
+                        }
                     }
                 }
             }
-        }
-        Http::json(['success' => true]);
+            return ['success' => true];
+        }));
+    }
+    public function updates(): void
+    {
+        $u = $this->guard(['customer']);
+        header('Cache-Control: no-store');
+        // Lightweight, read-only snapshot; never expose another customer's check-in.
+        Http::json(['bookings' => Database::q(
+            'SELECT id,checked_in_at FROM bookings WHERE user_id=? ORDER BY id DESC LIMIT 30',
+            [(int)$u['id']]
+        )->fetchAll()]);
     }
     public function mine(): void
     {
@@ -532,6 +562,7 @@ class BookingController extends Controller
                 'venue' => $b['venue'] ?: 'Cụm sân', 'venue_address' => $b['venue_address'] ?? '',
                 'owner_name' => $b['owner_name'], 'owner_phone' => $b['owner_phone'],
                 'created_at' => $b['created_at'], 'paid_at' => $b['paid_at'],
+                'checked_in_at' => $b['checked_in_at'],
                 'cancelled_at' => $b['cancelled_at'], 'expires_at' => $b['expires_at'],
                 'cancelled_by' => $b['cancelled_by']];
         }
@@ -544,7 +575,7 @@ class BookingController extends Controller
         $u = $this->guard(['customer']);
         $b = Booking::mine((int)($this->body()['booking_id'] ?? 0), (int)$u['id']);
         if (!$b || !Booking::canCancel($b)) {
-            Http::error('Đơn này không thể hủy (đã hủy, đã hết hạn hoặc sát giờ đá).', 422);
+            Http::error('Đơn này không thể hủy (đã checkin, đã hủy, hết hạn hoặc không còn trong thời gian cho phép).', 422);
         }
         Http::json(['token' => Booking::startCancel((int)$b['id'], (int)$u['id'])]);
     }
@@ -561,39 +592,41 @@ class BookingController extends Controller
             Audit::log('cancel_bad_password', (string)$bid);
             Http::error('Mật khẩu không đúng.', 403);
         }
-        $done = Booking::confirmCancel($bid, (int)$u['id'], (string)($b['token'] ?? ''));
-        if (!$done) {
-            Http::error('Yêu cầu hủy đã hết hạn hoặc không hợp lệ. Hãy thử lại từ đầu.', 422);
-        }
-        if ($done['status'] === 'cancel_fee_pending') {
-            $fee = number_format((int)$done['cancellation_fee'], 0, ',', '.') . 'đ';
-            Notification::notifyBookingParties(
-                $bid,
-                'Cần thanh toán phí hủy sân',
-                "Yêu cầu hủy đã ghi nhận; cần thanh toán $fee để hoàn tất hủy sân.",
-                'Khách yêu cầu hủy sân',
-                "Khách đang chờ thanh toán phí hủy $fee; sân vẫn được giữ cho đến khi xác nhận thanh toán."
-            );
-        } else {
-            $refundMessage = ($done['refund_status'] ?? 'none') === 'pending'
-                ? 'Lịch đã hủy; chủ sân cần hoàn tiền theo quy định.'
-                : 'Lịch đặt sân đã được hủy.';
-            Notification::notifyBookingParties(
-                $bid,
-                'Lịch đặt sân đã hủy',
-                $refundMessage,
-                'Khách đã hủy lịch sân',
-                'Khách hàng đã hủy lịch đặt sân.'
-            );
-            Notification::notifyBookingChallenges($bid);
-        }
-        Audit::log('cancel', $done['code']);
-        Http::json([
-            'ok' => true,
-            'cancellation_fee_due' => $done['status'] === 'cancel_fee_pending',
-            'pay' => $done['status'] === 'cancel_fee_pending' ? Booking::cancellationPayInfo(Booking::mine($bid, (int)$u['id'])) : null,
-            'refund' => $done['refund_status'] === 'pending',
-            'refund_amount' => (int)($done['refund_amount'] ?? 0)
-        ]);
+        Http::json(Database::transaction(function () use ($bid, $u, $b) {
+            $done = Booking::confirmCancel($bid, (int)$u['id'], (string)($b['token'] ?? ''));
+            if (!$done) {
+                Http::error('Yêu cầu hủy đã hết hạn hoặc không hợp lệ. Hãy thử lại từ đầu.', 422);
+            }
+            if ($done['status'] === 'cancel_fee_pending') {
+                $fee = number_format((int)$done['cancellation_fee'], 0, ',', '.') . 'đ';
+                Notification::notifyBookingParties(
+                    $bid,
+                    'Cần thanh toán phí hủy sân',
+                    "Yêu cầu hủy đã ghi nhận; cần thanh toán $fee để hoàn tất hủy sân.",
+                    'Khách yêu cầu hủy sân',
+                    "Khách đang chờ thanh toán phí hủy $fee; sân vẫn được giữ cho đến khi xác nhận thanh toán."
+                );
+            } else {
+                $refundMessage = ($done['refund_status'] ?? 'none') === 'pending'
+                    ? 'Lịch đã hủy; chủ sân cần hoàn tiền theo quy định.'
+                    : 'Lịch đặt sân đã được hủy.';
+                Notification::notifyBookingParties(
+                    $bid,
+                    'Lịch đặt sân đã hủy',
+                    $refundMessage,
+                    'Khách đã hủy lịch sân',
+                    'Khách hàng đã hủy lịch đặt sân.'
+                );
+                Notification::notifyBookingChallenges($bid);
+            }
+            Audit::log('cancel', $done['code']);
+            return [
+                'ok' => true,
+                'cancellation_fee_due' => $done['status'] === 'cancel_fee_pending',
+                'pay' => $done['status'] === 'cancel_fee_pending' ? Booking::cancellationPayInfo(Booking::mine($bid, (int)$u['id'])) : null,
+                'refund' => $done['refund_status'] === 'pending',
+                'refund_amount' => (int)($done['refund_amount'] ?? 0)
+            ];
+        }));
     }
 }

@@ -20,14 +20,23 @@
   let amenitiesFilled = false;
   const notifiedMatchAlerts = new Set();
   let pendingSlot = null;
+  let ownerData = null;
+  let priceEditing = null;
+  let collection = null;
+  let loading = false;
+  let scheduleRequest = 0;
+  const selectedBlockHours = new Set();
+  let selectionScope = '';
+  App.setupSectionNav('.dashboard-nav');
   const ymd = (date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
   async function load() {
     const d = await api('owner/overview'),
       p = d.profile;
+    ownerData = d;
+    document.dispatchEvent(new Event('ownerready'));
     const matchAlerts = d.match_alerts || [];
-    $('#matchAlertSection').hidden = matchAlerts.length === 0;
     $('#matchAlerts').innerHTML = matchAlerts
       .map((alert) => {
         const id = Number(alert.id);
@@ -52,7 +61,7 @@
         </div>
       </article>`;
       })
-      .join('');
+      .join('') || '<p class="empty">Không có kèo cần hỗ trợ lúc này.</p>';
     $('#paymentAutomationNotice').hidden = false;
     $('#paymentAutomationNotice').textContent = d.sepay_secret_configured
       ? 'Đã cấu hình nhận thông báo SePay. Phí hủy sẽ được xác nhận tự động khi khách chuyển khoản đúng số tiền và nội dung.'
@@ -101,10 +110,10 @@
         (
           x
         ) => `<tr><td>${x.image_url ? `<img class="pitch-thumb" src="${esc(x.image_url)}" alt="Ảnh ${esc(x.name)}">` : '<span class="hint">Chưa có ảnh</span>'}
-      <label class="upload-btn">Tải ảnh<input type="file" accept="image/jpeg,image/png,image/webp" data-image-id="${+x.id}"></label></td>
+      <label class="upload-btn">${x.image_url ? 'Thay ảnh' : 'Thêm ảnh'}<input type="file" accept="image/jpeg,image/png,image/webp" data-image-id="${+x.id}"></label></td>
       <td>${esc(x.name)}</td><td>${esc(x.type)}</td><td>${money(x.price)}</td><td>${money(x.peak_price)}</td>
-      <td><span class="tag ${+x.active ? 'paid' : 'cancelled'}">${+x.active ? 'Đang mở' : 'Tạm ngưng'}</span></td>
-      <td><button class="btn ghost sm" data-act="pitch-toggle" data-id="${+x.id}">${+x.active ? 'Tạm ngưng' : 'Mở lại'}</button></td></tr>`
+      <td><span class="tag ${+x.admin_locked ? 'cancelled' : +x.active ? 'paid' : 'cancelled'}">${+x.admin_locked ? 'Admin đã khóa' : +x.active ? 'Đang mở' : 'Tạm ngưng'}</span>${+x.admin_locked ? `<p class="error">${esc(x.admin_lock_reason)}</p>` : ''}</td>
+      <td><button class="btn sm" data-act="pitch-prices" data-id="${+x.id}">Chỉnh sửa sân</button> <button class="btn ghost sm" data-act="pitch-toggle" data-id="${+x.id}" ${+x.admin_locked ? 'disabled' : ''}>${+x.active ? 'Tạm ngưng' : 'Mở lại'}</button></td></tr>`
       )
       .join('');
     const schedulePitch = $('#schedulePitch');
@@ -119,10 +128,11 @@
       d.bookings
         .map((b) => {
           const act = [];
-          if (b.status === 'confirmed' || (b.status === 'pending' && +b.live))
+          if (b.checked_in_at && (b.status === 'confirmed' || (b.status === 'pending' && +b.live)))
             act.push(
-              `<button class="btn ghost sm" data-act="confirm-paid" data-id="${+b.id}">Xác nhận đã thanh toán</button>`
+              `<button class="btn sm" data-act="collect-payment" data-id="${+b.id}">Thanh toán</button>`
             );
+          if (!b.checked_in_at && b.status === 'confirmed') act.push('<a class="btn ghost sm" href="#owner-checkin">Quét mã check-in</a>');
           if (b.status === 'cancel_fee_pending')
             act.push(
               `<button class="btn ghost sm" data-act="confirm-cancel-fee" data-id="${+b.id}">Xác nhận đã nhận phí hủy</button>`
@@ -149,35 +159,46 @@
         <td>${dmy(b.date)}<br><small>${pad(b.start_hour)}–${pad(b.end_hour)}</small></td>
         <td>${money(b.total)}${+b.discount > 0 ? `<br><small>${esc(b.voucher_code)} · giảm ${money(b.discount)}</small>` : ''}
           ${b.status === 'cancel_fee_pending' ? `<br><small>Phí hủy: ${money(b.cancellation_fee)}</small>` : ''}</td>
-        <td><span class="tag ${esc(b.status)}">${esc(b.status_text)}</span>${rf}</td><td>${act.join(' ')}</td></tr>`;
+        <td><span class="tag ${esc(b.status)}">${esc(b.status_text)}</span>${b.checked_in_at ? `<p>Đã checkin: ${esc(b.checked_in_at)}</p>` : ''}${rf}</td><td>${act.join(' ')}</td></tr>`;
         })
         .join('') || '<tr><td colspan="7" class="empty">Chưa có đơn nào.</td></tr>';
   }
 
   async function loadSchedule() {
+    const request = ++scheduleRequest;
     const box = $('#scheduleSlots'),
       pitchId = $('#schedulePitch').value,
       date = $('#scheduleDate').value;
+    const scope = pitchId + ':' + date;
+    if (scope !== selectionScope) { selectedBlockHours.clear(); selectionScope = scope; }
     if (!pitchId || !date) {
       box.innerHTML = '<p class="empty">Thêm sân để quản lý khung giờ.</p>';
+      $('#schedulePayments').innerHTML = '';
       return;
     }
     try {
-      const { slots } = await api(
+      const { slots, bookings = [] } = await api(
         `owner/pitch-slots?pitch_id=${encodeURIComponent(pitchId)}&date=${encodeURIComponent(date)}`
       );
+      if (request !== scheduleRequest || pitchId !== $('#schedulePitch').value || date !== $('#scheduleDate').value) return;
+      for (const hour of selectedBlockHours) if (!slots.some((slot) => Number(slot.hour) === hour && slot.status === 'free')) selectedBlockHours.delete(hour);
       box.innerHTML = slots
         .map((s) => {
           const label = `${pad(s.hour)}–${pad(s.hour + 1)}`;
           if (s.status === 'free')
-            return `<button type="button" class="schedule-slot free" data-slot-action="close" data-hour="${s.hour}">${label}<small>Khóa khung giờ</small></button>`;
+            return `<button type="button" class="schedule-slot free ${selectedBlockHours.has(Number(s.hour)) ? 'selected' : ''}" aria-pressed="${selectedBlockHours.has(Number(s.hour))}" data-slot-action="close" data-hour="${s.hour}">${label}<small>Chọn để khóa</small></button>`;
           if (s.status === 'unavailable')
             return `<button type="button" class="schedule-slot unavailable" data-slot-action="open" data-hour="${s.hour}" title="${esc(s.reason || '')}">${label}<small>${esc(s.reason || 'Đã khóa')} · Mở lại</small></button>`;
           return `<button type="button" class="schedule-slot ${s.status}" disabled>${label}<small>${s.status === 'booked' ? 'Đã đặt' : 'Đã qua'}</small></button>`;
         })
         .join('');
+      updateBlockSelection();
+      $('#schedulePayments').innerHTML = `<h3>Thu tiền · ${esc(ownerData?.profile.venue_name || '')} · ${esc($('#schedulePitch').selectedOptions[0]?.textContent || '')}</h3>` +
+        (bookings.map((b) => `<article class="schedule-payment-row"><div><b>${esc(b.cname)} · ${esc(b.code)}</b><p>${pad(b.start_hour)}–${pad(b.end_hour)} · ${money(b.total)}</p>${b.checked_in_at ? '<span class="tag paid">Đã checkin</span>' : ''}</div>${['confirmed', 'pending'].includes(b.status) ? b.checked_in_at ? `<button class="btn sm" data-act="collect-payment" data-id="${+b.id}">Thanh toán</button>` : '<a class="btn ghost sm" href="#owner-checkin">Quét mã check-in</a>' : `<span class="tag ${esc(b.status)}">${b.status === 'paid' ? 'Đã thanh toán' : 'Chờ phí hủy'}</span>`}</article>`).join('') || '<p class="empty">Không có đơn đặt ở sân/ngày đã chọn.</p>');
     } catch (e) {
+      if (request !== scheduleRequest) return;
       box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      $('#schedulePayments').innerHTML = '';
     }
   }
 
@@ -256,6 +277,24 @@
   $('#scheduleDate').value = ymd(new Date());
   $('#scheduleDate').onchange = loadSchedule;
   $('#schedulePitch').onchange = loadSchedule;
+  function updateBlockSelection() {
+    $('#blockSelectedSlots').textContent = `Khóa giờ đã chọn (${selectedBlockHours.size})`;
+    $('#blockSelectedSlots').disabled = !selectedBlockHours.size;
+    $('#scheduleSlots').querySelectorAll('[data-slot-action="close"]').forEach((button) => {
+      const selected = selectedBlockHours.has(Number(button.dataset.hour));
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+  }
+  $('#clearSelectedSlots').onclick = () => { selectedBlockHours.clear(); updateBlockSelection(); };
+  $('#blockSelectedSlots').onclick = () => {
+    if (!selectedBlockHours.size) return;
+    pendingSlot = {pitch_id: Number($('#schedulePitch').value), date: $('#scheduleDate').value, hours: [...selectedBlockHours].sort((a,b) => a-b)};
+    $('#blockSlotInfo').textContent = `${$('#schedulePitch').selectedOptions[0]?.textContent || 'Sân'} · ${dmy(pendingSlot.date)} · ${pendingSlot.hours.map(pad).join(', ')}`;
+    $('#blockSlotReason').value = '';
+    $('#blockSlotError').textContent = '';
+    $('#blockSlotDlg').showModal();
+  };
   $('#scheduleSlots').addEventListener('click', async (e) => {
     const button = e.target.closest('button[data-slot-action]');
     if (!button) return;
@@ -267,13 +306,9 @@
       hour: Number(button.dataset.hour),
     };
     if (closing) {
-      pendingSlot = slot;
-      $('#blockSlotInfo').textContent =
-        `${$('#schedulePitch').selectedOptions[0]?.textContent || 'Sân'} · ${dmy(slot.date)} · ${pad(slot.hour)}–${pad(slot.hour + 1)}`;
-      $('#blockSlotReason').value = '';
-      $('#blockSlotError').textContent = '';
-      $('#blockSlotDlg').showModal();
+      selectedBlockHours.has(slot.hour) ? selectedBlockHours.delete(slot.hour) : selectedBlockHours.add(slot.hour);
       button.disabled = false;
+      updateBlockSelection();
       return;
     }
     try {
@@ -299,9 +334,10 @@
     const button = $('#blockSlotConfirm');
     button.disabled = true;
     try {
-      await api('owner/unavailable-slot', { method: 'POST', body: { ...pendingSlot, reason } });
+      await api('owner/block-slots', { method: 'POST', body: { ...pendingSlot, reason } });
       $('#blockSlotDlg').close();
       pendingSlot = null;
+      selectedBlockHours.clear();
       flash('Đã khóa khung giờ kèm lý do.');
       await loadSchedule();
     } catch (error) {
@@ -370,10 +406,21 @@
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     const id = +b.dataset.id;
+    if (b.dataset.act === 'pitch-prices') {
+      priceEditing = ownerData?.pitches.find((pitch) => Number(pitch.id) === id);
+      if (!priceEditing) return;
+      $('#pitchPriceInfo').textContent = `${ownerData.profile.venue_name} · ${priceEditing.name}`;
+      $('#pitchPriceForm').elements.price.value = priceEditing.price;
+      $('#pitchPriceForm').elements.name.value = priceEditing.name;
+      $('#pitchPriceForm').elements.type.value = priceEditing.type;
+      $('#pitchPriceForm').elements.image_action.value = 'keep';
+      $('#pitchPriceForm').elements.peak_price.value = priceEditing.peak_price;
+      $('#pitchPriceError').textContent = '';
+      $('#pitchPriceDlg').showModal();
+    }
+    if (b.dataset.act === 'collect-payment') openCollection(id, b);
     if (b.dataset.act === 'pitch-toggle')
       send('owner/pitch-toggle', { id }, 'Đã cập nhật trạng thái sân.');
-    if (b.dataset.act === 'confirm-paid')
-      send('owner/confirm-paid', { id }, 'Đã xác nhận nhận tiền.');
     if (
       b.dataset.act === 'confirm-cancel-fee' &&
       confirm(
@@ -395,6 +442,80 @@
     if (b.dataset.act === 'venue-image-delete')
       send('owner/venue-image-delete', { id }, 'Đã xóa ảnh cụm sân.');
   });
-  load().catch((e) => flash(e.message, 'err'));
-  setInterval(() => load().catch((e) => flash(e.message, 'err')), 10000);
+  $('#pitchPriceClose').onclick = () => $('#pitchPriceDlg').close();
+  $('#pitchPriceForm').onsubmit = async (event) => {
+    event.preventDefault();
+    const submit = event.target.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      await api('owner/pitch-details', { method: 'POST', body: {
+        id: Number(priceEditing.id), price: Number(event.target.elements.price.value),
+        name: event.target.elements.name.value, type: event.target.elements.type.value,
+        image_action: event.target.elements.image_action.value, edit_version: Number(priceEditing.edit_version),
+        peak_price: Number(event.target.elements.peak_price.value),
+        old_price: Number(priceEditing.price), old_peak_price: Number(priceEditing.peak_price),
+      }});
+      $('#pitchPriceDlg').close();
+      flash('Đã lưu thông tin sân. Đơn đã đặt vẫn giữ nguyên số tiền.');
+      await load();
+    } catch (error) { $('#pitchPriceError').textContent = error.message; }
+    finally { submit.disabled = false; }
+  };
+  async function openCollection(id, button) {
+    button.disabled = true;
+    try {
+      collection = await api('owner/payment-info?id=' + id);
+      const { booking: b, payment: p } = collection;
+      $('#collectPaymentInfo').textContent = `${b.venue} · ${b.pitch} · ${dmy(b.date)} ${pad(b.start_hour)}–${pad(b.end_hour)} · Mã ${b.code} · Cần thu ${money(b.total)}`;
+      $('#collectPaymentForm').reset();
+      $('#collectPaymentError').textContent = '';
+      $('#collectQr').src = p.qr;
+      $('#collectBankInfo').textContent = `${p.bank} · ${p.account_no} · ${p.account_name} · ${money(p.amount)} · Nội dung: ${p.content}`;
+      updateCollection();
+      $('#collectPaymentDlg').showModal();
+    } catch (error) { flash(error.message, 'err'); }
+    finally { button.disabled = false; }
+  }
+  function updateCollection() {
+    const cash = $('#collectMethod').value === 'cash';
+    $('#collectCashFields').hidden = !cash;
+    $('#collectBankFields').hidden = cash;
+    $('#collectCashReceived').required = cash;
+    const amount = Number(collection?.payment.amount || 0);
+    const received = Number($('#collectCashReceived').value);
+    $('#collectCashReceived').min = String(amount);
+    $('#collectCashChange').textContent = received >= amount ? money(received - amount) : `Còn thiếu ${money(amount - received)}`;
+  }
+  $('#collectMethod').onchange = updateCollection;
+  $('#collectCashReceived').oninput = updateCollection;
+  $('#collectPaymentClose').onclick = () => $('#collectPaymentDlg').close();
+  $('#collectPaymentForm').onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $('#collectPaymentConfirm');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await api('owner/confirm-paid', { method: 'POST', body: {
+        id: Number(collection.booking.id), method: $('#collectMethod').value,
+        cash_received: $('#collectMethod').value === 'cash' ? Number($('#collectCashReceived').value) : null,
+        reference: $('#collectReference').value.trim(),
+      }});
+      $('#collectPaymentDlg').close();
+      flash('Đã ghi nhận phiếu thu và cập nhật doanh thu.');
+      document.dispatchEvent(new Event('ownerpaymentchange'));
+      await load();
+    } catch (error) { $('#collectPaymentError').textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+  async function refresh() {
+    if (loading) return;
+    loading = true;
+    try { await load(); } catch (error) { flash(error.message, 'err'); }
+    finally { loading = false; }
+  }
+  document.addEventListener('ownercheckinchange', refresh);
+  refresh();
+  setInterval(() => {
+    if (!document.hidden && !document.querySelector('dialog[open]')) refresh();
+  }, 10000);
 })().catch((error) => App.flash(error.message || 'Không thể tải trang quản lý sân.', 'err'));

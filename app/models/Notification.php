@@ -226,4 +226,14 @@ class Notification
     {
         Database::q("UPDATE notifications SET read_at=NULL WHERE user_id=? AND read_at IS NOT NULL", [$userId]);
     }
+    public static function deleteForUser(int $id, int $userId): bool
+    {
+        return Database::q('DELETE FROM notifications WHERE id=? AND user_id=?', [$id, $userId])->rowCount() > 0;
+    }
+    public static function admins(string $title, string $message, string $link = 'admin'): void
+    {
+        foreach (Database::q("SELECT id FROM users WHERE role='admin' AND status='active'") as $user) {
+            self::create((int)$user['id'], $title, $message, $link);
+        }
+    }
 }

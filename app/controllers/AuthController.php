@@ -31,9 +31,11 @@ class AuthController extends Controller
         if ($u['status'] === 'locked') {
             Http::error('Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.', 403);
         }
+        Database::transaction(function () use ($email, $u) {
+            User::clearFails($email);
+            Audit::log('login', '', (int)$u['id']);
+        });
         Auth::login((int)$u['id']);
-        User::clearFails($email);
-        Audit::log('login', '', (int)$u['id']);
         Http::json(['redirect' => Auth::home($u['role'])]);
     }
     public function register(): void
@@ -118,19 +120,21 @@ class AuthController extends Controller
             }
         }
 
-        try {
-            $updated = User::updateProfile((int)$u['id'], $name, $email, $phone, $version, $changingPassword ? $newPassword : null);
-        } catch (PDOException $e) {
-            if ($e->getCode() === '23000') {
-                Http::error('Email này đã được tài khoản khác sử dụng.', 409);
+        Http::json(Database::transaction(function () use ($u, $name, $email, $phone, $version, $changingPassword, $newPassword) {
+            try {
+                $updated = User::updateProfile((int)$u['id'], $name, $email, $phone, $version, $changingPassword ? $newPassword : null);
+            } catch (PDOException $e) {
+                if ((int)($e->errorInfo[1] ?? 0) === 1062) {
+                    Http::error('Email này đã được tài khoản khác sử dụng.', 409);
+                }
+                throw $e;
             }
-            throw $e;
-        }
-        if (!$updated) {
-            Http::error('Hồ sơ đã được cập nhật ở nơi khác. Tải lại trang để xem thay đổi rồi thử lại.', 409);
-        }
-        Audit::log($changingPassword ? 'profile_password_update' : 'profile_update', '', (int)$u['id']);
-        Http::json(['user' => ['name' => $name, 'email' => $email, 'phone' => $phone, 'profile_version' => $version + 1]]);
+            if (!$updated) {
+                Http::error('Hồ sơ đã được cập nhật ở nơi khác. Tải lại trang để xem thay đổi rồi thử lại.', 409);
+            }
+            Audit::log($changingPassword ? 'profile_password_update' : 'profile_update', '', (int)$u['id']);
+            return ['user' => ['name' => $name, 'email' => $email, 'phone' => $phone, 'profile_version' => $version + 1]];
+        }));
     }
     public function logout(): void
     {

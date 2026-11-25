@@ -1,6 +1,8 @@
 (async () => {
   const { $, esc, money, pad, dmy, api, flash } = App;
   await App.init();
+  App.setupSectionNav('.dashboard-nav');
+  document.dispatchEvent(new Event('adminready'));
   const ROLE = { customer: 'Người đặt', owner: 'Chủ sân', admin: 'Admin' };
   const ST = { active: 'Hoạt động', pending: 'Chờ duyệt', locked: 'Đã khóa' };
   const TAG = { active: 'paid', pending: 'pending', locked: 'cancelled' };
@@ -20,7 +22,6 @@
       [s.owners, 'Chủ sân'],
       [s.pending_owners, 'Chủ sân chờ duyệt'],
       [s.paid, 'Đơn đã thanh toán'],
-      [money(s.revenue), 'Tổng giá trị đơn'],
     ]
       .map(([n, l]) => `<div><b>${esc(n)}</b>${l}</div>`)
       .join('');
@@ -45,8 +46,7 @@
         (
           b
         ) => `<tr><td>${esc(b.code)}</td><td>${esc(b.cname)}</td><td>${esc(b.wname)}</td><td>${esc(b.pitch)}</td>
-      <td>${dmy(b.date)} ${pad(b.start_hour)}</td><td>${money(b.total)}</td>
-      <td>${+b.discount > 0 ? `${esc(b.voucher_code)} · ${money(b.discount)}` : '—'}</td>
+      <td>${dmy(b.date)} ${pad(b.start_hour)}</td>
       <td><span class="tag ${esc(b.status)}">${esc(b.status_text)}</span></td></tr>`
       )
       .join('');

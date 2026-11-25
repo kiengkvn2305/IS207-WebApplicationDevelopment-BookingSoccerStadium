@@ -114,7 +114,6 @@ class MatchChallenge
 
     public static function create(int $bookingId, int $userId, string $teamName, string $phone, string $description, int $playersNeeded): bool
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $booking = Database::q("SELECT id FROM bookings
@@ -144,17 +143,13 @@ class MatchChallenge
             Database::commit();
             return true;
         } catch (PDOException $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
-            if ((string)$e->getCode() === '23000') {
+            Database::rollBack();
+            if ((int)($e->errorInfo[1] ?? 0) === 1062) {
                 return false;
             }
             throw $e;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -162,7 +157,6 @@ class MatchChallenge
     public static function request(int $challengeId, int $userId, string $teamName, string $phone, string $message, bool $guestPlayer = false): bool
     {
         self::closeExpired();
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $challengeStatus = $guestPlayer ? "c.status IN ('open','matched')" : "c.status='open'";
@@ -203,17 +197,13 @@ class MatchChallenge
             Database::commit();
             return true;
         } catch (PDOException $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
-            if ((string)$e->getCode() === '23000') {
+            Database::rollBack();
+            if ((int)($e->errorInfo[1] ?? 0) === 1062) {
                 return false;
             }
             throw $e;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -225,7 +215,6 @@ class MatchChallenge
         if ($challengeId === null) {
             return false;
         }
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             if (!self::lockActiveChallenge($challengeId, $userId)) {
@@ -253,9 +242,7 @@ class MatchChallenge
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -267,7 +254,6 @@ class MatchChallenge
         if ($challengeId === null) {
             return false;
         }
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             if (!self::lockActiveChallenge($challengeId, $userId)) {
@@ -303,9 +289,7 @@ class MatchChallenge
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
@@ -313,7 +297,6 @@ class MatchChallenge
     public static function manageGuestPlayers(int $challengeId, int $userId, string $action, ?int $playersNeeded = null): bool
     {
         self::closeExpired();
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $challenge = Database::q(
@@ -355,16 +338,14 @@ class MatchChallenge
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }
 
     private static function requestChallengeId(int $requestId, string $type): ?int
     {
-        // Resolve before beginning the transaction so no stale snapshot precedes the lock.
+        // This is only a lookup; the shared challenge is locked and revalidated below.
         $id = Database::q('SELECT challenge_id FROM match_requests WHERE id=? AND request_type=?', [$requestId, $type])->fetchColumn();
         return $id === false ? null : (int)$id;
     }
@@ -382,14 +363,13 @@ class MatchChallenge
 
     private static function acceptedPlayerCount(int $challengeId): int
     {
-        // Read after acquiring the challenge lock to see the preceding approval's commit.
-        return (int)Database::q("SELECT COUNT(*) FROM match_requests
-            WHERE challenge_id=? AND request_type='player' AND status='accepted'", [$challengeId])->fetchColumn();
+        // A locking read also sees the latest commit when the caller already has a snapshot.
+        return count(Database::q("SELECT id FROM match_requests
+            WHERE challenge_id=? AND request_type='player' AND status='accepted' FOR UPDATE", [$challengeId])->fetchAll());
     }
 
     public static function cancel(int $challengeId, int $userId): bool
     {
-        $pdo = Database::pdo();
         Database::beginTransaction();
         try {
             $challenge = Database::q("SELECT id FROM match_challenges
@@ -403,9 +383,7 @@ class MatchChallenge
             Database::commit();
             return true;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                Database::rollBack();
-            }
+            Database::rollBack();
             throw $e;
         }
     }

@@ -23,12 +23,7 @@
   $('#historyBtn').onclick = () => {
     $('#accountDropdown').hidden = true;
     $('#accountBtn').setAttribute('aria-expanded', 'false');
-    $('#matchSection').hidden = true;
-    $('#bookingCatalog').hidden = true;
-    $('#bookingHistory').hidden = false;
-    clearSelection();
-    loadMine();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showCustomerView('history');
   };
   ['matchSearch', 'matchTypeFilter', 'matchDateFilter'].forEach((id) => {
     const input = $('#' + id);
@@ -40,23 +35,57 @@
     $('#matchDateFilter').value = '';
     renderPublicMatches();
   };
-  function openMatches() {
-    $('#bookingCatalog').hidden = true;
-    $('#bookingHistory').hidden = true;
-    $('#matchSection').hidden = false;
-    $('#matchSection').scrollIntoView({ behavior: 'smooth' });
+  function openMatches(guest = false) {
+    showCustomerView(guest === true ? 'players' : 'matches');
   }
   $('#matchesNavBtn').onclick = openMatches;
   $('#heroMatches').onclick = openMatches;
   $('#backFromMatches').onclick = () => {
-    $('#matchSection').hidden = true;
-    $('#bookingCatalog').hidden = false;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showCustomerView('search');
   };
   $('#backToBooking').onclick = () => {
-    $('#bookingHistory').hidden = true;
-    $('#bookingCatalog').hidden = false;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showCustomerView('search');
+  };
+  let activeCustomerView = 'search';
+  function showCustomerView(view, updateUrl = true) {
+    if (view === 'history' && !user) {
+      goToLogin({ kind: 'return', returnTo: `${location.pathname}?show=history` });
+      return;
+    }
+    if (view === 'history' && user.role !== 'customer') {
+      flash('Lịch đặt dành cho tài khoản khách hàng.', 'err');
+      return;
+    }
+    activeCustomerView = ['home', 'search', 'matches', 'players', 'history'].includes(view) ? view : 'search';
+    $('#bookingCatalog').hidden = !['home', 'search'].includes(activeCustomerView);
+    $('#bookingIntro').hidden = activeCustomerView !== 'home';
+    $('#bookingSearchPanel').hidden = activeCustomerView !== 'search';
+    $('#matchSection').hidden = !['matches','players'].includes(activeCustomerView);
+    $('#h-matches').textContent = activeCustomerView === 'players' ? 'Đá vãng lai · Tìm đội nhận người' : 'Tìm đối thủ giao hữu';
+    $('#matchSectionHint').textContent = activeCustomerView === 'players' ? 'Tìm đội đang cần thêm cầu thủ và gửi yêu cầu tham gia cá nhân.' : 'Dành cho đội bóng tìm đội đối thủ. Tạo kèo từ lịch sân đã đặt trong Lịch đặt của tôi.';
+    $('#bookingHistory').hidden = activeCustomerView !== 'history';
+    document.querySelectorAll('[data-customer-view]').forEach((link) => {
+      if (link.dataset.customerView === activeCustomerView) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    if (updateUrl) {
+      const url = new URL(location.href);
+      url.searchParams.set('show', activeCustomerView);
+      history.replaceState(null, '', url.pathname + url.search);
+    }
+    if (activeCustomerView === 'history') loadMine();
+    if (['matches','players'].includes(activeCustomerView) && lastMatchData) renderMatches(lastMatchData);
+    updateBar();
+  }
+  $('#customerToolbar').addEventListener('click', (event) => {
+    const link = event.target.closest('[data-customer-view]');
+    if (!link) return;
+    event.preventDefault();
+    showCustomerView(link.dataset.customerView);
+  });
+  $('.hero-actions a').onclick = (event) => {
+    event.preventDefault();
+    showCustomerView('search');
   };
   $('#bookingDate').addEventListener('change', () => {
     if ($('#bookingDate').value) selectDate($('#bookingDate').value);
@@ -103,8 +132,104 @@
     hours: new Set(), // các giờ đang chọn
     currentLocation: null,
   };
+  let pendingLoginIntent = App.peekLoginIntent();
+
+  function captureBookingState() {
+    const filterIds = [
+      'pitchSearch',
+      'areaSearch',
+      'minPriceFilter',
+      'maxPriceFilter',
+      'hourFilter',
+      'typeFilter',
+      'distanceFilter',
+      'venueSort',
+    ];
+    return {
+      date: state.date,
+      venueId: state.venueId,
+      pitchId: state.pitchId,
+      hours: [...state.hours],
+      filters: Object.fromEntries(filterIds.map((id) => [id, $('#' + id)?.value || ''])),
+    };
+  }
+
+  function captureMatchState() {
+    return {
+      search: $('#matchSearch')?.value || '',
+      type: $('#matchTypeFilter')?.value || '',
+      date: $('#matchDateFilter')?.value || '',
+    };
+  }
+
+  function goToLogin(intent = {}) {
+    App.goToLogin({
+      ...intent,
+      booking: captureBookingState(),
+      matches: captureMatchState(),
+    });
+  }
+
+  function restoreMatchState(matches) {
+    if (!matches) return;
+    if ($('#matchSearch')) $('#matchSearch').value = matches.search || '';
+    if ($('#matchTypeFilter')) $('#matchTypeFilter').value = matches.type || '';
+    if ($('#matchDateFilter')) $('#matchDateFilter').value = matches.date || '';
+  }
+
+  function restoreBookingState(booking) {
+    if (!booking || booking.date !== state.date) return false;
+    Object.entries(booking.filters || {}).forEach(([id, value]) => {
+      const input = $('#' + id);
+      if (input && typeof value === 'string') input.value = value;
+    });
+    const venue = state.venues.find((item) => Number(item.id) === Number(booking.venueId));
+    const pitch = venue?.pitches.find((item) => Number(item.id) === Number(booking.pitchId));
+    const hours = Array.isArray(booking.hours)
+      ? booking.hours
+          .map(Number)
+          .filter(
+            (hour) =>
+              pitch?.slots.some((slot) => Number(slot.hour) === hour && slot.status === 'free')
+          )
+      : [];
+    if (!venue) {
+      renderVenues();
+      return false;
+    }
+    state.venueId = venue.id;
+    if (!pitch || !hours.length) {
+      state.pitchId = null;
+      state.hours.clear();
+      renderVenues();
+      updateBar();
+      return true;
+    }
+    state.pitchId = pitch.id;
+    state.hours = new Set(hours);
+    renderVenues();
+    updateBar();
+    return true;
+  }
+
+  async function restorePendingLoginIntent() {
+    if (!pendingLoginIntent || pendingLoginIntent.kind === 'match') return;
+    const intent = pendingLoginIntent;
+    restoreBookingState(intent.booking);
+    App.consumeLoginIntent();
+    pendingLoginIntent = null;
+    if (user?.role === 'customer' && intent.kind === 'booking') {
+      const selection = currentSelection();
+      if (selection && selection.hours.length === intent.booking?.hours?.length && selection.contiguous) {
+        $('#openBook').click();
+      } else {
+        flash('Đã quay lại sân đã chọn. Một số giờ không còn trống; vui lòng kiểm tra và chọn lại.', 'err');
+      }
+    }
+  }
   let myMatches = [];
   let matchCache = [];
+  let lastMatchData = null;
   let matchExpiryTimer;
   let matchClock = { epoch: Date.now(), readAt: performance.now() };
   const matchNow = () => matchClock.epoch + performance.now() - matchClock.readAt;
@@ -463,6 +588,7 @@
         );
       return (
         upcomingMatch(match) &&
+        (activeCustomerView === 'players' ? Number(match.join_open) && Number(match.players_needed_remaining) > 0 : match.status === 'open') &&
         (!query || searchable.includes(query)) &&
         (!pitchType || match.pitch_type === pitchType) &&
         (!date || match.date === date)
@@ -498,23 +624,24 @@
                     : !user && Number(match.join_open) && +match.players_needed_remaining > 0
                       ? '<a class="btn ghost sm" href="login">Đăng nhập để xin đá vãng lai</a>'
                       : '';
-            return `<article class="match-card"><div class="match-card-head"><div><p class="eyebrow">${match.status === 'matched' ? 'ĐỘI ĐANG NHẬN CẦU THỦ VÃNG LAI' : 'ĐỘI ĐANG TÌM ĐỐI THỦ'}</p><h3>${esc(match.team_name)}</h3></div><span class="tag pending">${+match.request_count} lời mời đội</span></div>
+            return `<article class="match-card" data-public-match="${+match.id}"><div class="match-card-head"><div><p class="eyebrow">${activeCustomerView === 'players' ? 'ĐỘI ĐANG NHẬN CẦU THỦ VÃNG LAI' : 'ĐỘI ĐANG TÌM ĐỐI THỦ'}</p><h3>${esc(match.team_name)}</h3></div>${activeCustomerView === 'players' ? `<span class="tag pending">Còn ${+match.players_needed_remaining} chỗ</span>` : `<span class="tag pending">${+match.request_count} lời mời đội</span>`}</div>
         <p><b>${esc(match.venue_name)} · ${esc(match.pitch)} (${esc(match.pitch_type)})</b></p>
         <p>${dmy(match.date)} · ${pad(match.start_hour)}–${pad(match.end_hour)}</p>
-        <p>${
+        ${activeCustomerView === 'players' ? `<p>${
           +match.players_needed > 0
             ? `Đá vãng lai: ${+match.accepted_players}/${+match.players_needed} người đã được nhận${Number(match.join_open) && +match.players_needed_remaining > 0 ? ` · còn ${+match.players_needed_remaining} chỗ` : ' · hiện không nhận thêm người'}`
             : 'Đội không tìm thêm người đá vãng lai.'
-        }</p>
+        }</p>` : ''}
         <p>${esc(match.address || 'Chưa cập nhật địa chỉ')}</p>
         ${match.description ? `<p>${esc(match.description)}</p>` : ''}
         <p class="match-contact">Liên hệ đội ${esc(match.team_name)}: <a href="tel:${encodeURIComponent(match.contact_phone)}">${esc(match.contact_phone)}</a></p>
-        <div class="match-actions">${action}${playerAction}</div></article>`;
+        <div class="match-actions">${activeCustomerView === 'players' ? playerAction : action}</div></article>`;
           })
           .join('')
       : '<p class="empty">Không tìm thấy kèo phù hợp. Hãy thử đổi bộ lọc.</p>';
   }
   function renderMatches(data) {
+    lastMatchData = data;
     if (Number.isFinite(data.server_time))
       matchClock = { epoch: data.server_time * 1000, readAt: performance.now() };
     matchCache = data.matches || [];
@@ -538,9 +665,9 @@
         (match) => `<article class="match-card my-match-card">
       <div class="match-card-head"><div><h3>${esc(match.team_name)}</h3><p>${esc(match.venue_name)} · ${esc(match.pitch)} · ${dmy(match.date)} ${pad(match.start_hour)}–${pad(match.end_hour)}</p></div>
         <span class="tag ${!upcomingMatch(match) ? 'cancelled' : match.status === 'matched' ? 'paid' : match.status === 'open' ? 'pending' : 'cancelled'}">${!upcomingMatch(match) ? 'Đã đến giờ đá · đã đóng nhận kèo' : esc(matchStatuses[match.status] || match.status)}</span></div>
-      <p>${+match.players_needed > 0 ? `Đá vãng lai: ${+(match.accepted_players || 0)}/${+match.players_needed} người đã được nhận.` : 'Đội không tìm thêm người đá vãng lai.'}</p>
+      ${activeCustomerView === 'players' ? `<p>${+match.players_needed > 0 ? `Đá vãng lai: ${+(match.accepted_players || 0)}/${+match.players_needed} người đã được nhận.` : 'Đội không tìm thêm người đá vãng lai.'}</p>` : ''}
       ${
-        canManageMatch(match) && match.status !== 'cancelled'
+        activeCustomerView === 'players' && canManageMatch(match) && match.status !== 'cancelled'
           ? `<div class="match-player-controls">
         <label>Số chỗ cần thêm<input type="number" min="${+match.accepted_players}" max="30" value="${+match.players_needed}" data-player-capacity="${+match.id}"></label>
         <button class="btn ghost sm" type="button" data-save-player-capacity="${+match.id}">Cập nhật số chỗ</button>
@@ -554,9 +681,9 @@
       </div>`
           : ''
       }
-      ${canManageMatch(match) && match.status === 'cancelled' ? `<button class="btn sm" type="button" data-reopen-match="${+match.booking_id}">Đăng lại kèo</button>` : ''}
+      ${activeCustomerView !== 'players' && canManageMatch(match) && match.status === 'cancelled' ? `<button class="btn sm" type="button" data-reopen-match="${+match.booking_id}">Đăng lại kèo</button>` : ''}
       ${
-        (playerRequestsByChallenge.get(Number(match.id)) || []).length
+        activeCustomerView !== 'players' ? '' : (playerRequestsByChallenge.get(Number(match.id)) || []).length
           ? `<h4 class="subheading">Yêu cầu đá vãng lai</h4>${(
               playerRequestsByChallenge.get(Number(match.id)) || []
             )
@@ -572,7 +699,7 @@
               .join('')}`
           : '<p class="hint">Chưa có yêu cầu đá vãng lai.</p>'
       }
-      ${(requestsByChallenge.get(Number(match.id)) || [])
+      ${(activeCustomerView === 'players' ? [] : requestsByChallenge.get(Number(match.id)) || [])
         .map(
           (
             request
@@ -582,7 +709,7 @@
         ${canManageMatch(match) && match.status === 'open' && request.status === 'pending' ? `<button class="btn sm" data-match-decision="accept" data-id="${+request.request_id}">Chấp nhận</button><button class="btn ghost sm" data-match-decision="decline" data-id="${+request.request_id}">Từ chối</button>` : ''}</div>`
         )
         .join('')}
-      ${canManageMatch(match) && match.status === 'open' ? `<button class="btn ghost sm" data-cancel-match="${+match.id}">Đóng kèo</button>` : ''}
+      ${activeCustomerView !== 'players' && canManageMatch(match) && match.status === 'open' ? `<button class="btn ghost sm" data-cancel-match="${+match.id}">Đóng kèo</button>` : ''}
     </article>`
       )
       .join('');
@@ -604,11 +731,12 @@
     </article>`
       )
       .join('');
+    const personalApplications = activeCustomerView === 'players' ? playerApplications : applications;
     $('#myMatches').innerHTML =
-      ownCards || applications || playerApplications
-        ? `<h3 class="subheading">Kèo và lời mời của tôi</h3>${ownCards}${applications}${playerApplications}`
+      ownCards || personalApplications
+        ? `<h3 class="subheading">${activeCustomerView === 'players' ? 'Đá vãng lai của tôi' : 'Kèo và lời mời của tôi'}</h3>${ownCards}${personalApplications}`
         : user?.role === 'customer'
-          ? '<h3 class="subheading">Kèo của tôi</h3><p class="hint">Kèo bạn đăng và lời thách đấu sẽ hiển thị tại đây.</p>'
+          ? activeCustomerView === 'players' ? '<h3 class="subheading">Đá vãng lai của tôi</h3><p class="hint">Quản lý nhận người từ lịch sân đã đăng kèo. Yêu cầu tham gia của bạn sẽ hiển thị tại đây.</p>' : '<h3 class="subheading">Kèo của tôi</h3><p class="hint">Kèo bạn đăng và lời thách đấu sẽ hiển thị tại đây.</p>'
           : '';
     clearTimeout(matchExpiryTimer);
     const nextKickoff = Math.min(
@@ -630,6 +758,19 @@
     const box = $('#matches');
     try {
       renderMatches(await api('matches'));
+      if (pendingLoginIntent?.kind === 'match' && user?.role === 'customer') {
+        const action = pendingLoginIntent.action;
+        const match = matchCache.find(
+          (item) => Number(item.id) === Number(pendingLoginIntent.matchId)
+        );
+        App.consumeLoginIntent();
+        pendingLoginIntent = null;
+        if (match) {
+          openMatches(action === 'guest');
+          if (action === 'guest') openGuestPlayer(match);
+          else openRequestMatch(match);
+        }
+      }
       if (myBookings.length) renderBookingList();
     } catch (error) {
       box.innerHTML = `<p class="error">${esc(error.message)}</p>`;
@@ -701,7 +842,7 @@
   }
   function updateBar() {
     const sel = currentSelection();
-    $('#bar').hidden = !sel;
+    $('#bar').hidden = !sel || activeCustomerView !== 'search';
     if (!sel) return;
     $('#barText').textContent = `${sel.p.name} · ${sel.hours.map(pad).join(', ')}`;
     $('#barTotal').textContent = `${sel.hours.length} giờ · ${money(sel.total)}`;
@@ -720,7 +861,7 @@
     const sel = currentSelection();
     if (!sel) return;
     if (!user) {
-      location.href = 'login';
+      goToLogin({ kind: 'booking' });
       return;
     }
     $('#summary').textContent =
@@ -979,6 +1120,7 @@
     $('#bookingToDate').value = '';
     renderBookingList();
   };
+  let stopCheckinSync = null;
   async function loadMine() {
     const box = $('#myBookings');
     box.innerHTML = '<p class="history-loading" role="status">Đang tải lịch đặt...</p>';
@@ -986,6 +1128,13 @@
       const { bookings } = await api('my-bookings');
       myBookings = bookings;
       renderBookingList();
+      if (!stopCheckinSync && user?.role === 'customer') {
+        stopCheckinSync = BookingCheckinSync.start({
+          bookings,
+          fetchUpdates: () => api('booking-updates'),
+          onCheckin: () => location.reload(),
+        });
+      }
     } catch (e) {
       box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
     }
@@ -1013,7 +1162,7 @@
       `
       <header class="booking-card-head">
         <div><span class="booking-venue">${esc(b.venue)}</span><h3>${esc(b.pitch)} <small>${esc(b.pitch_type || '')}</small></h3></div>
-        <span class="tag ${esc(b.status)}">${esc(statusNames[b.status] || b.status_text)}</span>
+        <span class="tag ${esc(b.status)}">${esc(b.checked_in_at && b.status === 'confirmed' ? 'Đã checkin' : statusNames[b.status] || b.status_text)}</span>
       </header>
       <div class="booking-detail-grid">
         <div><span>Ngày đá</span><b>${dmy(b.date)}</b></div>
@@ -1036,6 +1185,8 @@
       <div class="booking-card-actions"></div>`
     );
     const actions = row.querySelector('.booking-card-actions');
+    if (['confirmed','paid'].includes(b.status)) actions.appendChild(button('Mã QR check-in', () => showCheckinPass(b.id)));
+    if (b.checked_in_at) row.querySelector('.booking-status-note').insertAdjacentHTML('beforeend', `<span>Đã checkin: ${esc(b.checked_in_at)}</span>`);
     if (b.status === 'pending')
       actions.appendChild(
         button('Thanh toán', async () => {
@@ -1073,6 +1224,30 @@
     if (b.can_cancel) actions.appendChild(button('Hủy lịch', () => openCancel(b), true));
     return row;
   }
+
+  async function showCheckinPass(id) {
+    try {
+      const { pass } = await api('checkin-pass', { method: 'POST', body: { booking_id: +id } });
+      const qr = qrcode(0, 'M');
+      qr.addData(pass.payload);
+      qr.make();
+      const canvas = $('#checkinQrCanvas');
+      const count = qr.getModuleCount(), cell = 7, quiet = 4;
+      canvas.width = canvas.height = (count + quiet * 2) * cell;
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#000';
+      for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) {
+        if (qr.isDark(row, col)) context.fillRect((col + quiet) * cell, (row + quiet) * cell, cell, cell);
+      }
+      $('#checkinPassInfo').textContent = `${pass.code} · ${pass.venue} · ${pass.pitch} · ${dmy(pass.date)} ${pad(pass.start_hour)}–${pad(pass.end_hour)}${pass.checked_in_at ? ' · Đã checkin' : ''}`;
+      $('#downloadCheckinQr').href = canvas.toDataURL('image/png');
+      $('#downloadCheckinQr').download = `checkin-${pass.code}.png`;
+      $('#checkinPassDlg').showModal();
+    } catch (error) { flash(error.message, 'err'); }
+  }
+  $('#closeCheckinPass').onclick = () => $('#checkinPassDlg').close();
 
   /* ========== 8) Hủy lịch 2 bước ========== */
   let cancelCtx = null; // { id, token }
@@ -1222,8 +1397,28 @@
     }
   };
   document.addEventListener('click', async (e) => {
+    const loginLink = e.target.closest('a[href="login"]');
+    if (loginLink) {
+      e.preventDefault();
+      const matchCard = loginLink.closest('.match-card');
+      if (matchCard) {
+        const match = matchCache.find((item) => Number(item.id) === Number(matchCard.dataset.publicMatch));
+        if (match) {
+          goToLogin({
+            kind: 'match',
+            action: activeCustomerView === 'players' ? 'guest' : 'request',
+            matchId: Number(match.id),
+            returnTo: `${location.pathname}?show=${activeCustomerView === 'players' ? 'players' : 'matches'}`,
+          });
+        }
+      } else {
+        goToLogin({ kind: 'return' });
+      }
+      return;
+    }
     const topVenue = e.target.closest('[data-top-venue]');
     if (topVenue) {
+      showCustomerView('search');
       const ownerId = Number(topVenue.dataset.topVenue);
       if (!state.venues.some((venue) => Number(venue.id) === ownerId)) await loadSlots();
       $('#pitchSearch').value = '';
@@ -1239,7 +1434,12 @@
     const request = e.target.closest('[data-request-match]');
     if (request) {
       if (user?.role !== 'customer') {
-        location.href = 'login';
+        goToLogin({
+          kind: 'match',
+          action: 'request',
+          matchId: Number(request.dataset.requestMatch),
+          returnTo: `${location.pathname}?show=matches`,
+        });
         return;
       }
       const match = matchCache.find(
@@ -1251,7 +1451,12 @@
     const guestPlayer = e.target.closest('[data-join-player]');
     if (guestPlayer) {
       if (user?.role !== 'customer') {
-        location.href = 'login';
+        goToLogin({
+          kind: 'match',
+          action: 'guest',
+          matchId: Number(guestPlayer.dataset.joinPlayer),
+          returnTo: `${location.pathname}?show=players`,
+        });
         return;
       }
       const match = matchCache.find(
@@ -1425,8 +1630,11 @@
   $('#bookingDate').min = ymd(new Date());
   $('#bookingDate').max = ymd(maxBookingDate);
   loadTopRated();
+  restoreMatchState(pendingLoginIntent?.matches);
   loadMatches();
-  selectDate(ymd(new Date()));
-  if (new URLSearchParams(location.search).get('show') === 'matches') openMatches();
+  const pendingDate = pendingLoginIntent?.booking?.date;
+  const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(pendingDate || '') && pendingDate >= $('#bookingDate').min && pendingDate <= $('#bookingDate').max ? pendingDate : ymd(new Date());
+  selectDate(initialDate).then(restorePendingLoginIntent);
+  showCustomerView(new URLSearchParams(location.search).get('show') || 'search', false);
   if (user) loadMine();
 })().catch((error) => App.flash(error.message || 'Không thể tải trang đặt sân.', 'err'));

@@ -12,7 +12,7 @@ class Http
     }
     public static function error(string $m, int $code = 400): void
     {
-        self::json(['error' => $m], $code);
+        throw new HttpException($m, $code);
     }
     public static function redirect(string $path): void
     {
