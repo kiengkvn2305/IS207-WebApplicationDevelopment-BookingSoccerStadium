@@ -9,7 +9,8 @@ class AdminController extends Controller
         $logs = array_map(function ($log) {
             // Finance details remain private even when included in an owner's audit entry.
             $publicDetails = ['admin_approve', 'admin_lock', 'admin_unlock', 'admin_review_show', 'admin_review_hide',
-                'admin_voucher_create', 'admin_voucher_enable', 'admin_voucher_disable'];
+                'admin_voucher_create', 'admin_voucher_enable', 'admin_voucher_disable',
+                'admin_pitch_lock', 'admin_pitch_unlock'];
             if (!in_array($log['action'], $publicDetails, true)) {
                 $log['detail'] = '';
             }
@@ -69,40 +70,17 @@ class AdminController extends Controller
     public function createVoucher(): void
     {
         $admin = $this->guard(['admin']);
-        $body = $this->body();
-        $code = strtoupper(trim((string)($body['code'] ?? '')));
-        $type = (string)($body['discount_type'] ?? '');
-        $value = filter_var($body['discount_value'] ?? null, FILTER_VALIDATE_INT);
-        $minimum = filter_var($body['min_total'] ?? null, FILTER_VALIDATE_INT);
-        $limitRaw = trim((string)($body['usage_limit'] ?? ''));
-        $limit = $limitRaw === '' ? null : filter_var($limitRaw, FILTER_VALIDATE_INT);
-        $startRaw = (string)($body['starts_at'] ?? '');
-        $endRaw = (string)($body['ends_at'] ?? '');
-        $start = DateTime::createFromFormat('Y-m-d\\TH:i', $startRaw);
-        $end = DateTime::createFromFormat('Y-m-d\\TH:i', $endRaw);
-        if (!preg_match('/^[A-Z0-9_-]{3,32}$/', $code)
-            || !in_array($type, ['percent', 'fixed'], true)
-            || $value === false || $value < 1 || ($type === 'percent' && $value > 100) || ($type === 'fixed' && $value > 5000000)
-            || $minimum === false || $minimum < 0 || $minimum > 100000000
-            || ($limitRaw !== '' && ($limit === false || $limit < 1 || $limit > 1000000))
-            || !$start || !$end || $start->format('Y-m-d\\TH:i') !== $startRaw || $end->format('Y-m-d\\TH:i') !== $endRaw
-            || $end <= $start) {
-            Http::error('Thông tin voucher không hợp lệ. Kiểm tra mã, mức giảm, giới hạn và thời hạn.', 422);
-        }
-        Http::json(Database::transaction(function () use ($code, $type, $value, $minimum, $start, $end, $limit, $admin) {
+        $data = Voucher::validated($this->body());
+        Http::json(Database::transaction(function () use ($data, $admin) {
             try {
-                $id = Voucher::create([
-                    'code' => $code, 'discount_type' => $type, 'discount_value' => $value,
-                    'min_total' => $minimum, 'starts_at' => $start->format('Y-m-d H:i:s'),
-                    'ends_at' => $end->format('Y-m-d H:i:s'), 'usage_limit' => $limit,
-                ], (int)$admin['id']);
+                $id = Voucher::create($data, (int)$admin['id']);
             } catch (PDOException $error) {
                 if ((int)($error->errorInfo[1] ?? 0) === 1062) {
                     Http::error('Mã voucher đã tồn tại.', 409);
                 }
                 throw $error;
             }
-            Audit::log('admin_voucher_create', $code);
+            Audit::log('admin_voucher_create', $data['code']);
             return ['ok' => true, 'id' => $id];
         }));
     }

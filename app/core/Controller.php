@@ -23,7 +23,10 @@ abstract class Controller
         if ($body !== null) {
             return $body;
         }
-        $raw = file_get_contents('php://input');
+        $raw = file_get_contents('php://input', false, null, 0, 65537);
+        if ($raw === false || strlen($raw) > 65536) {
+            Http::error('Nội dung yêu cầu vượt quá dung lượng cho phép.', 413);
+        }
         $decoded = json_decode($raw);
         if (!is_object($decoded) || json_last_error() !== JSON_ERROR_NONE) {
             Http::error('Nội dung yêu cầu phải là một đối tượng JSON hợp lệ.', 400);

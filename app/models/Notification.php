@@ -24,6 +24,19 @@ class Notification
         return $id === false ? null : (int)$id;
     }
 
+    public static function bookingDetails(array $booking): string
+    {
+        return sprintf(
+            '%s · %s · %s %02d:00–%02d:00 · Mã %s',
+            $booking['venue_name'] ?: 'Cụm sân',
+            $booking['pitch'],
+            $booking['date'],
+            $booking['start_hour'],
+            $booking['end_hour'],
+            $booking['code']
+        );
+    }
+
     public static function notifyBookingParties(
         int $bookingId,
         string $customerTitle,
@@ -35,15 +48,7 @@ class Notification
         if (!$booking) {
             throw new RuntimeException('Không tìm thấy đơn đặt sân để gửi thông báo.');
         }
-        $details = sprintf(
-            '%s · %s · %s %02d:00–%02d:00 · Mã %s',
-            $booking['venue_name'] ?: 'Cụm sân',
-            $booking['pitch'],
-            $booking['date'],
-            $booking['start_hour'],
-            $booking['end_hour'],
-            $booking['code']
-        );
+        $details = self::bookingDetails($booking);
         self::create((int)$booking['customer_id'], $customerTitle, $customerMessage . ' ' . $details, 'dat-san');
         self::create((int)$booking['owner_id'], $ownerTitle, $ownerMessage . ' ' . $details, 'chu-san');
     }
@@ -54,16 +59,7 @@ class Notification
         if (!$booking) {
             throw new RuntimeException('Không tìm thấy đơn đặt sân để gửi thông báo.');
         }
-        $details = sprintf(
-            '%s · %s · %s %02d:00–%02d:00 · Mã %s',
-            $booking['venue_name'] ?: 'Cụm sân',
-            $booking['pitch'],
-            $booking['date'],
-            $booking['start_hour'],
-            $booking['end_hour'],
-            $booking['code']
-        );
-        self::create((int)$booking['customer_id'], $title, $message . ' ' . $details, 'dat-san');
+        self::create((int)$booking['customer_id'], $title, $message . ' ' . self::bookingDetails($booking), 'dat-san');
     }
 
     public static function notifyBookingOwner(int $bookingId, string $title, string $message): void
@@ -72,16 +68,7 @@ class Notification
         if (!$booking) {
             throw new RuntimeException('Không tìm thấy đơn đặt sân để gửi thông báo.');
         }
-        $details = sprintf(
-            '%s · %s · %s %02d:00–%02d:00 · Mã %s',
-            $booking['venue_name'] ?: 'Cụm sân',
-            $booking['pitch'],
-            $booking['date'],
-            $booking['start_hour'],
-            $booking['end_hour'],
-            $booking['code']
-        );
-        self::create((int)$booking['owner_id'], $title, $message . ' ' . $details, 'chu-san');
+        self::create((int)$booking['owner_id'], $title, $message . ' ' . self::bookingDetails($booking), 'chu-san');
     }
 
     public static function challengeCreator(int $challengeId): ?int

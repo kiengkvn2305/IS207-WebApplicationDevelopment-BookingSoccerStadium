@@ -112,12 +112,12 @@ h2 {
   display: block;
   line-height: 1.1;
 }
-.day[aria-selected='true'] {
+.day[aria-pressed='true'] {
   background: var(--turf);
   border-color: var(--turf);
   color: #fff;
 }
-.day[aria-selected='true'] span {
+.day[aria-pressed='true'] span {
   color: #cfe3d6;
 }
 
@@ -808,97 +808,26 @@ body {
 .theme-toggle {
   white-space: nowrap;
 }
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --turf: #70bd8e;
-  --turf-d: #183f2c;
-  --chalk: #151c18;
-  --paper: #202a24;
-  --ink: #e7efe9;
-  --mute: #aab8ae;
-  --line: #3a4940;
-  --card: #d95c42;
-  --watermark: #9caea2;
+.field-group {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
 }
-:root[data-theme='light'] {
-  color-scheme: light;
+.field-group > label {
+  display: block;
+  margin-top: 0;
+  font-weight: 600;
 }
-:root[data-theme='dark'] .slot,
-:root[data-theme='dark'] input,
-:root[data-theme='dark'] select,
-:root[data-theme='dark'] .schedule-slot,
-:root[data-theme='dark'] dialog {
-  background-color: var(--paper);
-  color: var(--ink);
+.profile-fields .field-group,
+.password-fields > .field-group {
+  margin-top: 0;
 }
-:root[data-theme='dark'] .day {
-  background: var(--paper);
-  color: var(--ink);
+.password-fields > .field-group {
+  margin-bottom: 12px;
 }
-:root[data-theme='dark'] .day[aria-selected='true'] {
-  background: var(--turf-d);
-  border-color: var(--turf);
-  color: #fff;
-}
-:root[data-theme='dark'] .chip {
-  background: var(--paper);
-  color: var(--turf);
-}
-:root[data-theme='dark'] .chip[aria-pressed='true'] {
-  background: var(--turf-d);
-  color: #fff;
-}
-:root[data-theme='dark'] .tag {
-  background: #34443a;
-  color: var(--ink);
-}
-:root[data-theme='dark'] .tag.paid {
-  background: #264b35;
-  color: #cbf0d7;
-}
-:root[data-theme='dark'] .tag.pending {
-  background: #554722;
-  color: #ffe9a8;
-}
-:root[data-theme='dark'] .tag.cancelled,
-:root[data-theme='dark'] .tag.expired {
-  background: #56352f;
-  color: #ffd2c6;
-}
-:root[data-theme='dark'] .slot.booked {
-  background: repeating-linear-gradient(45deg, #303a33 0 4px, #202a24 4px 8px);
-}
-:root[data-theme='dark'] .slot.unavailable {
-  background: repeating-linear-gradient(45deg, #4d3530 0 4px, #202a24 4px 8px);
-}
-:root[data-theme='dark'] .slot:hover:not(:disabled) {
-  background: #2c4033;
-}
-:root[data-theme='dark'] .slot[aria-pressed='true'] {
-  background: var(--turf-d);
-  color: #fff;
-}
-:root[data-theme='dark'] .slot[aria-pressed='true'] small {
-  color: #d1ebd9;
-}
-:root[data-theme='dark'] th {
-  background: #27332c;
-}
-:root[data-theme='dark'] .booking,
-:root[data-theme='dark'] .tablewrap,
-:root[data-theme='dark'] .stats div {
-  background: var(--paper);
-  color: var(--ink);
-}
-:root[data-theme='dark'] .summary {
-  background: #27332c;
-}
-:root[data-theme='dark'] .btn.ghost {
-  color: var(--turf);
-}
-:root[data-theme='dark'] .btn.ghost.light {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.7);
+.filter-reset {
+  display: flex;
+  align-items: end;
 }
 @media (max-width: 560px) {
   .venue-card {
@@ -1746,141 +1675,8 @@ body {
   color: #654a22;
   font-size: 14px;
 }
-:root[data-theme='dark'] .account-menu-item:hover,
-:root[data-theme='dark'] .account-menu-item:focus-visible {
-  background: #343e37;
-  color: #b4c9b7;
-}
-:root[data-theme='dark'] .account-menu-item.account-logout:hover {
-  background: #423935;
-}
-:root[data-theme='dark'] .notification-panel,
-:root[data-theme='dark'] .notification-heading {
-  background: #252b27;
-}
-:root[data-theme='dark'] .notification-item {
-  color: #e8eee8;
-}
-:root[data-theme='dark'] .notification-item:hover {
-  background: #343e37;
-}
-:root[data-theme='dark'] .notification-item.unread {
-  background: #293b30;
-}
-:root[data-theme='dark'] .notification-read-all {
-  color: #b4c9b7;
-}
 .account-logout {
   color: #a94a38;
-}
-:root[data-theme='dark'] .account-logout {
-  color: #d39a8b;
-}
-:root[data-theme='dark'] .account-trigger {
-  background: rgba(225, 231, 226, 0.06);
-  border-color: rgba(225, 231, 226, 0.4);
-}
-:root[data-theme='dark'] .account-trigger:hover,
-:root[data-theme='dark'] .account-trigger[aria-expanded='true'] {
-  background: rgba(225, 231, 226, 0.14);
-  border-color: rgba(225, 231, 226, 0.7);
-}
-:root[data-theme='dark'] .booking-stat {
-  background: #2b312d;
-  color: #a5b0a8;
-  border-color: #424d45;
-}
-:root[data-theme='dark'] .booking-stat b {
-  color: #d1d8d2;
-}
-:root[data-theme='dark'] .booking-stat.paid b {
-  color: #a9c5af;
-}
-:root[data-theme='dark'] .booking-stat.pending b {
-  color: #d1be91;
-}
-:root[data-theme='dark'] .booking-stat.cancelled b {
-  color: #c6a99f;
-}
-:root[data-theme='dark'] .booking-stat[aria-pressed='true'] {
-  border-color: #718e77;
-  box-shadow: inset 0 0 0 1px #718e77;
-}
-:root[data-theme='dark'] .booking-card {
-  background: #2b312d;
-  border-color: #424d45;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.11);
-}
-:root[data-theme='dark'] .booking-card-head h3 {
-  color: #d1d8d2;
-}
-:root[data-theme='dark'] .booking-card-head h3 small {
-  color: #a5b0a8;
-}
-:root[data-theme='dark'] .booking-detail-grid > div,
-:root[data-theme='dark'] .booking-status-note,
-:root[data-theme='dark'] .profile-avatar,
-:root[data-theme='dark'] .dialog-close {
-  background: #333a35;
-}
-:root[data-theme='dark'] .booking-detail-grid .booking-total,
-:root[data-theme='dark'] .booking-venue,
-:root[data-theme='dark'] .booking-contact a {
-  color: #a9c5af;
-}
-:root[data-theme='dark'] .booking-status-note {
-  border-left-color: #718e77;
-}
-:root[data-theme='dark'] .booking-card .tag.paid {
-  background: #364b3c;
-  color: #c4d5c7;
-}
-:root[data-theme='dark'] .booking-card .tag.pending {
-  background: #49443a;
-  color: #d7cdb5;
-}
-:root[data-theme='dark'] .booking-card .tag.confirmed,
-:root[data-theme='dark'] .booking-card .tag.cancel_fee_pending {
-  background: #49443a;
-  color: #d7cdb5;
-}
-:root[data-theme='dark'] .booking-card .tag.cancelled,
-:root[data-theme='dark'] .booking-card .tag.expired {
-  background: #493c38;
-  color: #d2c0ba;
-}
-:root[data-theme='dark'] .profile-dialog {
-  border: 1px solid #424d45;
-}
-:root[data-theme='dark'] .profile-form #profileRole {
-  background: #333a35;
-}
-:root[data-theme='dark'] .password-fields {
-  border-color: #424d45;
-}
-:root[data-theme='dark'] .password-toggle {
-  background: #333a35;
-  color: #b4c9b7;
-  border-color: #48564c;
-}
-:root[data-theme='dark'] .password-toggle:hover {
-  background: #3a493f;
-  border-color: #718e77;
-}
-:root[data-theme='dark'] .profile-message.success {
-  color: #a9c5af;
-}
-:root[data-theme='dark'] .profile-message.error {
-  color: #d39a8b;
-}
-:root[data-theme='dark'] .payment-warning {
-  background: #403a2e;
-  border-color: #66563c;
-  color: #e0d1ad;
-}
-:root[data-theme='dark'] .match-alert-card {
-  border-color: #66563c;
-  border-left-color: #b27b2f;
 }
 @media (max-width: 650px) {
   .booking-stats {
@@ -2007,16 +1803,6 @@ body {
 .inline-choice input {
   width: auto;
   margin: 0;
-}
-:root[data-theme='dark'] .voucher-entry {
-  background: #333a35;
-  border-color: #424d45;
-}
-:root[data-theme='dark'] .booking-discount {
-  color: #a9c5af;
-}
-:root[data-theme='dark'] .voucher-entry .error {
-  color: #d39a8b;
 }
 @media (max-width: 560px) {
   .date-picker-label {

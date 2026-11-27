@@ -34,9 +34,8 @@ class OwnerController extends Controller
             return ['ok' => true];
         }));
     }
-    public function venueImage(): void
+    private function storeUploadedImage(string $subDir, string $failMessage): array
     {
-        $u = $this->guard(['owner']);
         $file = $_FILES['image'] ?? null;
         if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) {
             Http::error('Vui lòng chọn ảnh để tải lên.', 422);
@@ -55,29 +54,51 @@ class OwnerController extends Controller
         if (!$info || !isset($extensions[$info['mime']])) {
             Http::error('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.', 422);
         }
-        $directory = dirname(__DIR__, 2) . '/public/uploads/venues';
+        if (($info[0] ?? 0) > 8000 || ($info[1] ?? 0) > 8000) {
+            Http::error('Kích thước ảnh không được vượt quá 8000×8000 px.', 422);
+        }
+        $directory = dirname(__DIR__, 2) . '/public/uploads/' . $subDir;
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
             Http::error('Không thể tạo thư mục lưu ảnh.', 500);
         }
         $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$info['mime']];
-        if (!move_uploaded_file($file['tmp_name'], $directory . '/' . $filename)) {
-            Http::error('Không thể lưu ảnh cụm sân.', 500);
+        $fullPath = $directory . '/' . $filename;
+        if (!move_uploaded_file($file['tmp_name'], $fullPath)) {
+            Http::error($failMessage, 500);
         }
-        $path = 'uploads/venues/' . $filename;
+        return ['path' => 'uploads/' . $subDir . '/' . $filename, 'filename' => $filename, 'full_path' => $fullPath];
+    }
+
+    private function validSlotWindow(string $date, ?int $hour = null): bool
+    {
+        $parsed = DateTime::createFromFormat('!Y-m-d', $date);
+        if (!$parsed || $parsed->format('Y-m-d') !== $date || $date < date('Y-m-d') || $date > date('Y-m-d', strtotime('+13 days'))) {
+            return false;
+        }
+        if ($hour !== null && ($hour < OPEN_HOUR || $hour >= CLOSE_HOUR || ($date === date('Y-m-d') && $hour <= (int)date('G')))) {
+            return false;
+        }
+        return true;
+    }
+
+    public function venueImage(): void
+    {
+        $u = $this->guard(['owner']);
+        $upload = $this->storeUploadedImage('venues', 'Không thể lưu ảnh cụm sân.');
         try {
-            Database::transaction(function () use ($u, $path, $filename) {
-                if (!Venue::addImage((int)$u['id'], $path)) {
+            Database::transaction(function () use ($u, $upload) {
+                if (!Venue::addImage((int)$u['id'], $upload['path'])) {
                     Http::error('Mỗi cụm sân được tải tối đa 8 ảnh.', 422);
                 }
-                Audit::log('venue_image_upload', $filename);
+                Audit::log('venue_image_upload', $upload['filename']);
             });
         } catch (Throwable $error) {
-            if (is_file($directory . '/' . $filename)) {
-                unlink($directory . '/' . $filename);
+            if (is_file($upload['full_path'])) {
+                unlink($upload['full_path']);
             }
             throw $error;
         }
-        Http::json(['ok' => true, 'image_url' => BASE . '/' . $path]);
+        Http::json(['ok' => true, 'image_url' => BASE . '/' . $upload['path']]);
     }
     public function deleteVenueImage(): void
     {
@@ -155,7 +176,10 @@ class OwnerController extends Controller
             || $price < 10000 || $peak < 10000 || $price > 5000000 || $peak > 5000000) {
             Http::error('Thông tin sân không hợp lệ (giá 10.000–5.000.000đ).', 422);
         }
-        Pitch::add((int)$u['id'], $name, $type, $price, $peak);
+        Database::transaction(function () use ($u, $name, $type, $price, $peak) {
+            Pitch::add((int)$u['id'], $name, $type, $price, $peak);
+            Audit::log('owner_pitch_add', $name);
+        });
         Http::json(['ok' => true]);
     }
     public function updatePrices(): void
@@ -184,9 +208,7 @@ class OwnerController extends Controller
         $date = (string)($b['date'] ?? '');
         $hour = (int)($b['hour'] ?? -1);
         $reason = trim((string)($b['reason'] ?? ''));
-        $d = DateTime::createFromFormat('Y-m-d', $date);
-        if (!$d || $d->format('Y-m-d') !== $date || $date < date('Y-m-d') || $date > date('Y-m-d', strtotime('+13 days'))
-            || $hour < OPEN_HOUR || $hour >= CLOSE_HOUR || ($date === date('Y-m-d') && $hour <= (int)date('G'))) {
+        if (!$this->validSlotWindow($date, $hour)) {
             Http::error('Ngày hoặc khung giờ không hợp lệ.', 422);
         }
         if ($reason === '' || mb_strlen($reason) > 255) {
@@ -207,9 +229,7 @@ class OwnerController extends Controller
         $b = $this->body();
         $date = (string)($b['date'] ?? '');
         $hour = (int)($b['hour'] ?? -1);
-        $d = DateTime::createFromFormat('Y-m-d', $date);
-        if (!$d || $d->format('Y-m-d') !== $date || $date < date('Y-m-d') || $date > date('Y-m-d', strtotime('+13 days'))
-            || $hour < OPEN_HOUR || $hour >= CLOSE_HOUR || ($date === date('Y-m-d') && $hour <= (int)date('G'))) {
+        if (!$this->validSlotWindow($date, $hour)) {
             Http::error('Ngày hoặc khung giờ không hợp lệ.', 422);
         }
         $pitchId = (int)($b['pitch_id'] ?? 0);
@@ -227,8 +247,7 @@ class OwnerController extends Controller
         Booking::expireHolds();
         $id = (int)($_GET['pitch_id'] ?? 0);
         $date = (string)($_GET['date'] ?? '');
-        $d = DateTime::createFromFormat('Y-m-d', $date);
-        if (!$d || $d->format('Y-m-d') !== $date || $date < date('Y-m-d') || $date > date('Y-m-d', strtotime('+13 days'))) {
+        if (!$this->validSlotWindow($date)) {
             Http::error('Ngày không hợp lệ.', 422);
         }
         $pitch = null;
@@ -261,55 +280,46 @@ class OwnerController extends Controller
     {
         $u = $this->guard(['owner']);
         $id = (int)($_POST['pitch_id'] ?? 0);
-        $file = $_FILES['image'] ?? null;
-        if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) {
-            Http::error('Vui lòng chọn ảnh để tải lên.', 422);
+        $upload = $this->storeUploadedImage('pitches', 'Không thể lưu ảnh sân.');
+        try {
+            $oldImage = Database::transaction(function () use ($id, $u, $upload) {
+                $row = Database::q(
+                    'SELECT image_path FROM pitches WHERE id=? AND owner_id=? FOR UPDATE',
+                    [$id, (int)$u['id']]
+                )->fetch();
+                if (!$row) {
+                    Http::error('Không tìm thấy sân.', 404);
+                }
+                if (!Pitch::saveImage($id, (int)$u['id'], $upload['path'])) {
+                    Http::error('Không thể cập nhật ảnh sân.', 500);
+                }
+                Audit::log('pitch_image_upload', $upload['filename']);
+                return !empty($row['image_path']) ? (string)$row['image_path'] : null;
+            });
+        } catch (Throwable $error) {
+            if (is_file($upload['full_path'])) {
+                unlink($upload['full_path']);
+            }
+            throw $error;
         }
-        if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
-            Http::error('Ảnh vượt quá giới hạn tải lên của máy chủ.', 422);
-        }
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            Http::error('Tải ảnh thất bại. Vui lòng thử lại.', 422);
-        }
-        if ($file['size'] > 5 * 1024 * 1024) {
-            Http::error('Ảnh không được vượt quá 5 MB.', 422);
-        }
-        $info = @getimagesize($file['tmp_name']);
-        $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-        if (!$info || !isset($extensions[$info['mime']])) {
-            Http::error('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.', 422);
-        }
-        $ownsPitch = false;
-        foreach (Pitch::byOwner((int)$u['id']) as $pitch) {
-            if ((int)$pitch['id'] === $id) {
-                $ownsPitch = true;
-                break;
+        if ($oldImage && $oldImage !== $upload['path']) {
+            $oldFullPath = dirname(__DIR__, 2) . '/public/' . $oldImage;
+            if (is_file($oldFullPath) && !unlink($oldFullPath)) {
+                error_log('Previous pitch image cleanup failed: ' . $oldImage);
             }
         }
-        if (!$ownsPitch) {
-            Http::error('Không tìm thấy sân.', 404);
-        }
-        $directory = dirname(__DIR__, 2) . '/public/uploads/pitches';
-        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-            Http::error('Không thể tạo thư mục lưu ảnh.', 500);
-        }
-        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$info['mime']];
-        if (!move_uploaded_file($file['tmp_name'], $directory . '/' . $filename)) {
-            Http::error('Không thể lưu ảnh sân.', 500);
-        }
-        $path = 'uploads/pitches/' . $filename;
-        if (!Pitch::saveImage($id, (int)$u['id'], $path)) {
-            unlink($directory . '/' . $filename);
-            Http::error('Không thể cập nhật ảnh sân.', 500);
-        }
-        Http::json(['ok' => true, 'image_url' => BASE . '/' . $path]);
+        Http::json(['ok' => true, 'image_url' => BASE . '/' . $upload['path']]);
     }
     public function togglePitch(): void
     {
         $u = $this->guard(['owner']);
-        if (!Pitch::toggle((int)($this->body()['id'] ?? 0), (int)$u['id'])) {
-            Http::error('Không tìm thấy sân.', 404);
-        }
+        $id = (int)($this->body()['id'] ?? 0);
+        Database::transaction(function () use ($id, $u) {
+            if (!Pitch::toggle($id, (int)$u['id'])) {
+                Http::error('Không tìm thấy sân.', 404);
+            }
+            Audit::log('owner_pitch_toggle', "pitch #$id");
+        });
         Http::json(['ok' => true]);
     }
     public function confirmPaid(): void

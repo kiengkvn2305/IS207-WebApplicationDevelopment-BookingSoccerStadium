@@ -151,21 +151,55 @@ const App = (() => {
       }
     };
   }
+  function setupAccountMenu() {
+    const menu = $('#accountMenu');
+    const btn = $('#accountBtn');
+    const dropdown = $('#accountDropdown');
+    if (!menu || !btn || !dropdown) return;
+    btn.addEventListener('click', () => {
+      const opening = dropdown.hidden;
+      dropdown.hidden = !opening;
+      btn.setAttribute('aria-expanded', String(opening));
+    });
+    document.addEventListener('click', (e) => {
+      if (!menu.contains(e.target)) {
+        dropdown.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    const isLight = theme === 'light';
+    document.querySelectorAll('.brand-tagline').forEach((el) => {
+      el.textContent = isLight ? 'HALA MADRID · LOS BLANCOS' : 'UNITED BY FOOTBALL';
+    });
+    const heroEyebrow = $('#heroEyebrow');
+    if (heroEyebrow) {
+      heroEyebrow.textContent = isLight
+        ? 'TINH THẦN HOÀNG GIA · HALA MADRID'
+        : 'TINH THẦN UNITED · ĐAM MÊ KHÔNG GIỚI HẠN';
+    }
+  }
+
   async function init() {
     let theme = 'dark';
     try {
       theme = localStorage.getItem('sannha-theme') === 'light' ? 'light' : 'dark';
     } catch (_) {}
-    document.documentElement.dataset.theme = theme;
+    applyTheme(theme);
     const themeButton = document.createElement('button');
     themeButton.type = 'button';
     themeButton.className = 'btn ghost light theme-toggle';
     const updateThemeButton = () => {
-      themeButton.textContent = theme === 'dark' ? '☀ Giao diện sáng' : '☾ Giao diện tối';
+      themeButton.textContent = theme === 'dark' ? '☀ Sáng · Real Madrid' : '☾ Tối · Man United';
       themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
       themeButton.setAttribute(
         'aria-label',
-        theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+        theme === 'dark'
+          ? 'Chuyển sang giao diện sáng Real Madrid'
+          : 'Chuyển sang giao diện tối Manchester United'
       );
     };
     updateThemeButton();
@@ -174,7 +208,7 @@ const App = (() => {
       try {
         localStorage.setItem('sannha-theme', theme);
       } catch (_) {}
-      document.documentElement.dataset.theme = theme;
+      applyTheme(theme);
       updateThemeButton();
     };
     const controls = $('.who');
@@ -238,7 +272,7 @@ const App = (() => {
     select(location.hash, false);
   }
   return {
-    $, esc, money, pad, dmy, api, flash, init, setupProfile,
+    $, esc, money, pad, dmy, api, flash, init, setupProfile, setupAccountMenu,
     rememberLoginIntent,
     peekLoginIntent: () => readLoginIntent(false),
     consumeLoginIntent: () => readLoginIntent(true),

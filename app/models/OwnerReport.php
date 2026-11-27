@@ -71,7 +71,7 @@ class OwnerReport
         $target = Database::q('SELECT revenue_target,bookings_target FROM owner_kpi_targets WHERE owner_id=? AND year=? AND month=?', [$owner, $year, $month])->fetch()
             ?: ['revenue_target' => 0, 'bookings_target' => 0];
         return ['year' => $year, 'month' => $month, 'start' => $start, 'end_exclusive' => $end,
-            'venue' => OwnerProfile::get($owner)['venue_name'], 'summary' => $summary, 'target' => $target,
+            'venue' => OwnerProfile::get($owner)['venue_name'] ?? '', 'summary' => $summary, 'target' => $target,
             'series' => array_values($series), 'by_pitch' => array_values($byPitch), 'payments' => $payments, 'refunds' => $refunds];
     }
 

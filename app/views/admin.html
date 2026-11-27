@@ -4,9 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="assets/fonts/fonts.css" />
-    <link rel="stylesheet" href="assets/css/style.css?v=united-2" />
-    <title>Quản trị viên</title>
-    <link rel="stylesheet" href="assets/css/united.css?v=operations-1" />
+    <link rel="stylesheet" href="assets/css/style.css?v=club-1" />
+    <title>Quản trị viên · Booking Stadium</title>
+    <link rel="stylesheet" href="assets/css/united.css?v=club-2" />
+    <script src="assets/js/theme-boot.js?v=club-1"></script>
   </head>
   <body class="united">
     <header class="top slim">
@@ -14,11 +15,16 @@
         <h1>
           <a class="brand" href="dat-san"
             ><img
+              class="theme-light-only"
+              src="assets/real-madrid-crest.png"
+              alt="Real Madrid"
+              width="40"
+              height="48" /><img
+              class="theme-dark-only"
               src="assets/manchester-united-crest.svg"
               alt="Manchester United"
               width="44"
-              height="48"
-            /><span>SÂN NHÀ<small>UNITED BY FOOTBALL</small></span></a
+              height="48" /><span>BOOKING STADIUM<small class="brand-tagline">UNITED BY FOOTBALL</small></span></a
           >
         </h1>
         <div class="who">
@@ -29,7 +35,7 @@
     </header>
     <main class="wrap">
       <div class="dashboard-heading">
-        <p class="eyebrow">SÂN NHÀ / QUẢN TRỊ HỆ THỐNG</p>
+        <p class="eyebrow">BOOKING STADIUM / QUẢN TRỊ HỆ THỐNG</p>
         <h2>Trung tâm điều hành</h2>
         <p class="hint">Theo dõi hoạt động, quản lý tài khoản và ưu đãi từ dữ liệu thực tế.</p>
       </div>
@@ -204,8 +210,8 @@
         <div class="tablewrap"><table><thead><tr><th>Chủ sân</th><th>Cụm sân</th><th>Sân</th><th>Trạng thái / lý do</th><th>Thao tác</th></tr></thead><tbody id="managedPitchRows"></tbody></table></div>
       </section>
     </main>
-    <dialog id="adminPitchLockDlg">
-      <h2 id="adminPitchLockTitle">Khóa sân</h2>
+    <dialog id="adminPitchLockDlg" class="profile-dialog">
+      <h3 id="adminPitchLockTitle">Khóa sân</h3>
       <form id="adminPitchLockForm">
         <p id="adminPitchLockInfo"></p>
         <label id="adminPitchReasonLabel">Lý do khóa<textarea id="adminPitchReason" minlength="3" maxlength="500" required></textarea></label>
@@ -213,25 +219,33 @@
         <div class="actions"><button class="btn" type="submit">Xác nhận</button><button class="btn ghost" type="button" id="cancelAdminPitchLock">Quay lại</button></div>
       </form>
     </dialog>
-    <script src="assets/js/notifications.js?v=operations-1"></script>
-    <script src="assets/js/app.js?v=operations-1"></script>
-    <script src="assets/js/admin.js?v=operations-1"></script>
-    <script src="assets/js/admin-pitches.js?v=operations-1"></script>
+    <script src="assets/js/notifications.js?v=club-1"></script>
+    <script src="assets/js/app.js?v=club-1"></script>
+    <script src="assets/js/admin.js?v=club-1"></script>
+    <script src="assets/js/admin-pitches.js?v=club-1"></script>
     <footer class="site-footer" aria-label="Thông tin nền tảng">
-      <strong>Sân Nhà · United by football.</strong>
+      <strong class="theme-light-only">Booking Stadium · Hala Madrid.</strong>
+      <strong class="theme-dark-only">Booking Stadium · United by football.</strong>
       <p>Chọn sân. Hẹn đội. Ra sân.</p>
-      <p>
-        Nền tảng độc lập lấy cảm hứng từ Manchester United, không liên kết hoặc được câu lạc bộ bảo
-        trợ. Nhãn hiệu thuộc chủ sở hữu tương ứng.
+      <p class="theme-light-only">
+        Nền tảng độc lập lấy cảm hứng từ Real Madrid (giao diện sáng), không liên kết hoặc được câu
+        lạc bộ bảo trợ. Nhãn hiệu thuộc chủ sở hữu tương ứng.
+      </p>
+      <p class="theme-dark-only">
+        Nền tảng độc lập lấy cảm hứng từ Manchester United (giao diện tối), không liên kết hoặc được
+        câu lạc bộ bảo trợ. Nhãn hiệu thuộc chủ sở hữu tương ứng.
       </p>
       <p class="asset-credit">
-        Ảnh Old Trafford:
-        <a
-          href="https://commons.wikimedia.org/wiki/File:2023_07_31_arne_mueseler_00060-Verbessert-RR_(53106651455).jpg"
-          >Arne Müseler</a
+        <span class="theme-light-only">Chủ đề sáng: Real Madrid · Santiago Bernabéu</span>
+        <span class="theme-dark-only"
+          >Ảnh Old Trafford:
+          <a
+            href="https://commons.wikimedia.org/wiki/File:2023_07_31_arne_mueseler_00060-Verbessert-RR_(53106651455).jpg"
+            >Arne Müseler</a
+          >
+          / <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a></span
         >
-        / <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a> ·
-        <a href="dat-san">Tìm sân</a>
+        · <a href="dat-san">Tìm sân</a>
       </p>
     </footer>
   </body>

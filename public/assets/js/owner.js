@@ -3,17 +3,7 @@
   const user = await App.init();
   $('#accountMenu').hidden = !user;
   App.setupProfile(user);
-  $('#accountBtn').addEventListener('click', () => {
-    const opening = $('#accountDropdown').hidden;
-    $('#accountDropdown').hidden = !opening;
-    $('#accountBtn').setAttribute('aria-expanded', String(opening));
-  });
-  document.addEventListener('click', (e) => {
-    if (!$('#accountMenu').contains(e.target)) {
-      $('#accountDropdown').hidden = true;
-      $('#accountBtn').setAttribute('aria-expanded', 'false');
-    }
-  });
+  App.setupAccountMenu();
   let filled = false;
   let profileDirty = false;
   let profileSaving = false;
@@ -207,8 +197,10 @@
       await api(path, { method: 'POST', body });
       if (okMsg) flash(okMsg);
       await load();
+      return true;
     } catch (e) {
       flash(e.message, 'err');
+      return false;
     }
   };
   const data = (f) => Object.fromEntries(new FormData(f));
@@ -252,6 +244,9 @@
   };
   $('#amenityForm').onsubmit = async (e) => {
     e.preventDefault();
+    const submit = e.target.querySelector('button');
+    if (submit.disabled) return;
+    submit.disabled = true;
     const amenities = $('#amenityText')
       .value.split(/\r?\n/)
       .map((value) => value.trim())
@@ -263,12 +258,22 @@
       await load();
     } catch (error) {
       flash(error.message, 'err');
+    } finally {
+      submit.disabled = false;
     }
   };
   $('#pitchForm').onsubmit = async (e) => {
     e.preventDefault();
-    await send('owner/pitch', data(e.target), 'Đã thêm sân.');
-    e.target.reset();
+    const submit = e.target.querySelector('button');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      if (await send('owner/pitch', data(e.target), 'Đã thêm sân.')) {
+        e.target.reset();
+      }
+    } finally {
+      submit.disabled = false;
+    }
   };
   $('#scheduleDate').min = ymd(new Date());
   const maxDate = new Date();
@@ -356,6 +361,7 @@
       (position) => {
         $('#venueLatitude').value = position.coords.latitude.toFixed(7);
         $('#venueLongitude').value = position.coords.longitude.toFixed(7);
+        profileDirty = true;
         $('#ownerLocationStatus').textContent =
           'Đã lấy tọa độ. Lưu thông tin để khách lọc theo khoảng cách.';
       },

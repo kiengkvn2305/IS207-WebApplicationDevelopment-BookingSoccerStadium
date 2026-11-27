@@ -9,20 +9,32 @@ class AuthController extends Controller
             'name' => $u['name'], 'email' => $u['email'], 'phone' => $u['phone'],
             'role' => $u['role'], 'profile_version' => (int)$u['profile_version'], 'created_at' => $u['created_at']] : null]);
     }
+    private const DUMMY_HASH = '$2y$10$oqYakmiaV4eqnwjWtyNCqOpEMy0JBRJ1vSEAci8UoQrJ.XMZWzWBS';
+
     public function login(): void
     {
+        $ip = Auth::ip();
+        RateLimit::hit('login:' . $ip, 30, 60, 'Quá nhiều yêu cầu đăng nhập từ địa chỉ của bạn. Vui lòng thử lại sau 1 phút.');
         if (!Auth::csrfOk()) {
             Http::error('Phiên không hợp lệ, hãy tải lại trang.', 419);
         }
         $b = $this->body();
         $email = strtolower(trim((string)($b['email'] ?? '')));
         $pw = (string)($b['password'] ?? '');
-        if (User::failedAttempts($email, Auth::ip()) >= 5) {
+        if (User::failedAttempts($email, $ip) >= 5
+            || User::ipFailedAttempts($ip) >= 15
+            || ($email !== '' && User::emailFailedAttempts($email) >= 20)) {
+            header('Retry-After: 900');
             Http::error('Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.', 429);
         }
+        if ($email === '' || strlen($email) > 120 || $pw === '' || strlen($pw) > 72) {
+            User::logFail($email, $ip);
+            Http::error('Email hoặc mật khẩu không đúng.', 422);
+        }
         $u = User::byEmail($email);
-        if (!$u || !password_verify($pw, $u['password_hash'])) {
-            User::logFail($email, Auth::ip());
+        $valid = $u ? password_verify($pw, $u['password_hash']) : (password_verify($pw, self::DUMMY_HASH) && false);
+        if (!$u || !$valid) {
+            User::logFail($email, $ip);
             Http::error('Email hoặc mật khẩu không đúng.', 422);
         }
         if ($u['status'] === 'pending') {
@@ -40,6 +52,7 @@ class AuthController extends Controller
     }
     public function register(): void
     {
+        RateLimit::hit('register:' . Auth::ip(), 15, 900, 'Quá nhiều lượt đăng ký từ thiết bị này. Vui lòng thử lại sau 15 phút.');
         if (!Auth::csrfOk()) {
             Http::error('Phiên không hợp lệ, hãy tải lại trang.', 419);
         }
@@ -103,12 +116,19 @@ class AuthController extends Controller
 
         $changingPassword = $currentPassword !== '' || $newPassword !== '' || $confirmPassword !== '';
         if ($changingPassword) {
+            $pwScope = 'pw-check:#' . (int)$u['id'];
+            if (User::failedAttempts($pwScope, Auth::ip()) >= 5) {
+                header('Retry-After: 900');
+                Http::error('Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút.', 429);
+            }
             if ($currentPassword === '') {
                 Http::error('Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.', 422);
             }
-            if (!User::passwordOk((int)$u['id'], $currentPassword)) {
+            if (strlen($currentPassword) > 72 || !User::passwordOk((int)$u['id'], $currentPassword)) {
+                User::logFail($pwScope, Auth::ip());
                 Http::error('Mật khẩu hiện tại không đúng.', 403);
             }
+            User::clearFails($pwScope);
             if (strlen($newPassword) < 8 || !preg_match('/[A-Za-z]/', $newPassword) || !preg_match('/\d/', $newPassword)) {
                 Http::error('Mật khẩu mới tối thiểu 8 ký tự, gồm cả chữ và số.', 422);
             }

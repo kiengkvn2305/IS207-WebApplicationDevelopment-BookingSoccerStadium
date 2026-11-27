@@ -56,36 +56,33 @@ class Pitch
     }
     public static function setUnavailable(int $id, int $uid, string $date, int $hour, string $reason): bool
     {
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($id, $uid, $date, $hour, $reason) {
             $pitch = Database::q("SELECT id FROM pitches WHERE id=? AND owner_id=? FOR UPDATE", [$id, $uid])->fetch();
-            if (!$pitch) {
-                Database::rollBack();
-                return false;
-            }
-            if (Database::q("SELECT 1 FROM booking_slots WHERE pitch_id=? AND date=? AND hour=?", [$id, $date, $hour])->fetchColumn()) {
-                Database::rollBack();
+            if (!$pitch || Database::q("SELECT 1 FROM booking_slots WHERE pitch_id=? AND date=? AND hour=?", [$id, $date, $hour])->fetchColumn()) {
                 return false;
             }
             Database::q("INSERT IGNORE INTO unavailable_slots(pitch_id,date,hour,reason) VALUES(?,?,?,?)", [$id, $date, $hour, $reason]);
-            Database::commit();
             return true;
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
     public static function saveImage(int $id, int $uid, string $path): bool
     {
         return Database::q("UPDATE pitches SET image_path=?,edit_version=edit_version+1 WHERE id=? AND owner_id=?", [$path, $id, $uid])->rowCount() > 0;
     }
-    public static function edit(int $id, int $owner, int $version, string $name, string $type, int $price, int $peak, bool $clearImage): void
+    public static function edit(int $id, int $owner, int $version, string $name, string $type, int $price, int $peak, bool $clearImage): ?string
     {
-        $row = Database::q('SELECT id,edit_version FROM pitches WHERE id=? AND owner_id=? FOR UPDATE', [$id, $owner])->fetch();
-        if (!$row) { Http::error('Không tìm thấy sân của bạn.', 404); }
-        if ((int)$row['edit_version'] !== $version) { Http::error('Thông tin sân đã đổi. Hãy tải lại trước khi lưu.', 409); }
-        Database::q('UPDATE pitches SET name=?,type=?,price=?,peak_price=?,image_path=IF(?,NULL,image_path),edit_version=edit_version+1 WHERE id=? AND owner_id=?',
-            [$name, $type, $price, $peak, $clearImage ? 1 : 0, $id, $owner]);
+        $row = Database::q('SELECT id,edit_version,image_path FROM pitches WHERE id=? AND owner_id=? FOR UPDATE', [$id, $owner])->fetch();
+        if (!$row) {
+            Http::error('Không tìm thấy sân của bạn.', 404);
+        }
+        if ((int)$row['edit_version'] !== $version) {
+            Http::error('Thông tin sân đã đổi. Hãy tải lại trước khi lưu.', 409);
+        }
+        Database::q(
+            'UPDATE pitches SET name=?,type=?,price=?,peak_price=?,image_path=IF(?,NULL,image_path),edit_version=edit_version+1 WHERE id=? AND owner_id=?',
+            [$name, $type, $price, $peak, $clearImage ? 1 : 0, $id, $owner]
+        );
+        return $clearImage && !empty($row['image_path']) ? (string)$row['image_path'] : null;
     }
     public static function blockMany(int $id, int $owner, string $date, array $hours, string $reason): void
     {

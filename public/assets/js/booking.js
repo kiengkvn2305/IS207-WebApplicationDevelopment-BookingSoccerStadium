@@ -9,17 +9,7 @@
   $('#historyBtn').hidden = !user || user.role !== 'customer';
   $('#openBook').textContent = user ? 'Đặt sân' : 'Đăng nhập để đặt';
   App.setupProfile(user);
-  $('#accountBtn').addEventListener('click', () => {
-    const opening = $('#accountDropdown').hidden;
-    $('#accountDropdown').hidden = !opening;
-    $('#accountBtn').setAttribute('aria-expanded', String(opening));
-  });
-  document.addEventListener('click', (e) => {
-    if (!$('#accountMenu').contains(e.target)) {
-      $('#accountDropdown').hidden = true;
-      $('#accountBtn').setAttribute('aria-expanded', 'false');
-    }
-  });
+  App.setupAccountMenu();
   $('#historyBtn').onclick = () => {
     $('#accountDropdown').hidden = true;
     $('#accountBtn').setAttribute('aria-expanded', 'false');
@@ -447,9 +437,7 @@
       renderVenues();
     };
     box.appendChild(back);
-    const venue =
-      venues.find((v) => v.id === state.venueId) ||
-      state.venues.find((v) => v.id === state.venueId);
+    const venue = venues.find((v) => v.id === state.venueId);
     if (!venue) {
       box.appendChild(make('p', 'empty', 'Cụm sân không còn sân phù hợp với bộ lọc.'));
       return;
@@ -864,8 +852,9 @@
       goToLogin({ kind: 'booking' });
       return;
     }
-    $('#summary').textContent =
-      `${sel.p.name}, ${dmy(state.date)}, ${pad(sel.hours[0])}–${pad(sel.hours.at(-1) + 1)} – ${money(sel.total)}`;
+    $('#summary').textContent = sel.contiguous
+      ? `${sel.p.name}, ${dmy(state.date)}, ${pad(sel.hours[0])}–${pad(sel.hours.at(-1) + 1)} – ${money(sel.total)}`
+      : `${sel.p.name}, ${dmy(state.date)}, ${sel.hours.map(pad).join(', ')} – ${money(sel.total)}`;
     $('#voucherCode').value = '';
     $('#voucherMessage').textContent = '';
     $('#voucherMessage').classList.remove('error');
@@ -1214,7 +1203,7 @@
     );
     if (
       ['confirmed', 'paid'].includes(b.status) &&
-      new Date(`${b.date}T${pad(b.to)}:00`).getTime() > Date.now()
+      kickoff({ date: b.date, start_hour: b.from }) > matchNow()
     ) {
       actions.appendChild(
         button(postedMatch ? 'Đã đăng tìm đối thủ' : 'Tìm đối thủ', () => openCreateMatch(b), true)
@@ -1270,6 +1259,9 @@
   $('#cBack1').onclick = $('#cBack2').onclick = () => $('#cancelDlg').close();
   $('#cNext').onclick = async () => {
     // bước 1: xin token dùng một lần
+    const nextBtn = $('#cNext');
+    if (nextBtn.disabled) return;
+    nextBtn.disabled = true;
     try {
       cancelCtx.token = (
         await api('cancel-start', { method: 'POST', body: { booking_id: cancelCtx.id } })
@@ -1280,6 +1272,8 @@
       $('#cPass').focus();
     } catch (e) {
       $('#cError').textContent = e.message;
+    } finally {
+      nextBtn.disabled = false;
     }
   };
   $('#cGo').onclick = async () => {
@@ -1421,10 +1415,7 @@
       showCustomerView('search');
       const ownerId = Number(topVenue.dataset.topVenue);
       if (!state.venues.some((venue) => Number(venue.id) === ownerId)) await loadSlots();
-      $('#pitchSearch').value = '';
-      $('#areaSearch').value = '';
-      $('#typeFilter').value = '';
-      $('#hourFilter').value = '';
+      resetVenueFilters(false);
       state.venueId = ownerId;
       clearSelection();
       renderVenues();
@@ -1602,6 +1593,21 @@
       }
     );
   });
+  function resetVenueFilters(rerender = true) {
+    ['pitchSearch', 'areaSearch', 'minPriceFilter', 'maxPriceFilter', 'hourFilter', 'typeFilter'].forEach(
+      (id) => {
+        $('#' + id).value = '';
+      }
+    );
+    $('#venueSort').value = 'default';
+    state.currentLocation = null;
+    $('#locationStatus').textContent = 'Chưa bật lọc khoảng cách.';
+    if (rerender) {
+      clearSelection();
+      renderVenues();
+    }
+  }
+  $('#clearVenueFilters')?.addEventListener('click', () => resetVenueFilters(true));
   $('#pitches').addEventListener('submit', async (e) => {
     const form = e.target.closest('.review-form');
     if (!form) return;
@@ -1619,6 +1625,7 @@
       });
       flash('Đã lưu đánh giá của bạn.');
       loadSlots();
+      loadTopRated();
     } catch (error) {
       flash(error.message, 'err');
       button.disabled = false;

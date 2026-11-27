@@ -14,10 +14,17 @@ class OwnerOperationsController extends Controller
             || $version === false || $version < 1 || !in_array($b['image_action'] ?? 'keep', ['keep','delete'], true)) {
             Http::error('Kiểm tra tên, loại sân và giá 10.000–5.000.000đ/giờ.', 422);
         }
-        Database::transaction(function () use ($u, $b, $version, $name, $type, $price, $peak, $clear) {
-            Pitch::edit((int)($b['id'] ?? 0), (int)$u['id'], $version, $name, $type, $price, $peak, $clear);
+        $removedImage = Database::transaction(function () use ($u, $b, $version, $name, $type, $price, $peak, $clear) {
+            $oldPath = Pitch::edit((int)($b['id'] ?? 0), (int)$u['id'], $version, $name, $type, $price, $peak, $clear);
             Audit::log('owner_pitch_edit', 'pitch #' . (int)$b['id']);
+            return $oldPath;
         });
+        if ($removedImage !== null) {
+            $fullPath = dirname(__DIR__, 2) . '/public/' . $removedImage;
+            if (is_file($fullPath) && !unlink($fullPath)) {
+                error_log('Pitch image removed from database; file cleanup failed: ' . $removedImage);
+            }
+        }
         Http::json(['ok' => true]);
     }
     public function blockSlots(): void

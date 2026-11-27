@@ -91,32 +91,23 @@ class Venue
 
     public static function addImage(int $ownerId, string $path): bool
     {
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($ownerId, $path) {
             if (!Database::q("SELECT user_id FROM owner_profiles WHERE user_id=? FOR UPDATE", [$ownerId])->fetch()) {
-                Database::rollBack();
                 return false;
             }
             $count = (int)Database::q("SELECT COUNT(*) FROM venue_images WHERE owner_id=?", [$ownerId])->fetchColumn();
             if ($count >= 8) {
-                Database::rollBack();
                 return false;
             }
             Database::q("INSERT INTO venue_images(owner_id,image_path) VALUES(?,?)", [$ownerId, $path]);
-            Database::commit();
             return true;
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function deleteImage(int $imageId, int $ownerId): ?string
     {
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($imageId, $ownerId) {
             if (!Database::q("SELECT user_id FROM owner_profiles WHERE user_id=? FOR UPDATE", [$ownerId])->fetch()) {
-                Database::rollBack();
                 return null;
             }
             $row = Database::q(
@@ -124,23 +115,17 @@ class Venue
                 [$imageId, $ownerId]
             )->fetch();
             if (!$row) {
-                Database::rollBack();
                 return null;
             }
             Database::q("DELETE FROM venue_images WHERE id=? AND owner_id=?", [$imageId, $ownerId]);
-            Database::commit();
             return $row['image_path'];
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function saveAmenities(int $ownerId, array $amenities): void
     {
         $amenities = array_values(array_unique(array_filter(array_map('trim', $amenities), fn ($amenity) => $amenity !== '')));
-        Database::beginTransaction();
-        try {
+        Database::transaction(function () use ($ownerId, $amenities) {
             if (!Database::q("SELECT user_id FROM owner_profiles WHERE user_id=? FOR UPDATE", [$ownerId])->fetch()) {
                 throw new RuntimeException('Không tìm thấy hồ sơ cụm sân.');
             }
@@ -148,11 +133,7 @@ class Venue
             foreach ($amenities as $amenity) {
                 Database::q("INSERT INTO venue_amenities(owner_id,amenity) VALUES(?,?)", [$ownerId, $amenity]);
             }
-            Database::commit();
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function amenities(int $ownerId): array

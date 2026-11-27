@@ -111,6 +111,7 @@ class BookingController extends Controller
     public function saveReview(): void
     {
         $user = $this->guard(['customer']);
+        RateLimit::hit('review:' . $user['id'], 15, 600);
         $body = $this->body();
         $ownerId = (int)($body['owner_id'] ?? 0);
         $rating = filter_var($body['rating'] ?? null, FILTER_VALIDATE_INT);
@@ -147,10 +148,11 @@ class BookingController extends Controller
     public function createMatch(): void
     {
         $user = $this->guard(['customer']);
+        RateLimit::hit('match:' . $user['id'], 25, 600);
         $body = $this->body();
         $bookingId = (int)($body['booking_id'] ?? 0);
         $teamName = trim((string)($body['team_name'] ?? ''));
-        $phone = trim((string)($body['contact_phone'] ?? ''));
+        $phone = preg_replace('/\s+/', '', (string)($body['contact_phone'] ?? ''));
         $description = trim((string)($body['description'] ?? ''));
         $playersNeeded = filter_var($body['players_needed'] ?? null, FILTER_VALIDATE_INT);
         if ($bookingId < 1 || mb_strlen($teamName) < 2 || mb_strlen($teamName) > 80
@@ -176,10 +178,11 @@ class BookingController extends Controller
     public function requestMatch(): void
     {
         $user = $this->guard(['customer']);
+        RateLimit::hit('match:' . $user['id'], 25, 600);
         $body = $this->body();
         $challengeId = (int)($body['challenge_id'] ?? 0);
         $teamName = trim((string)($body['team_name'] ?? ''));
-        $phone = trim((string)($body['contact_phone'] ?? ''));
+        $phone = preg_replace('/\s+/', '', (string)($body['contact_phone'] ?? ''));
         $message = trim((string)($body['message'] ?? ''));
         if ($challengeId < 1 || mb_strlen($teamName) < 2 || mb_strlen($teamName) > 80
             || !preg_match('/^(0|\\+84)\\d{9}$/', $phone) || mb_strlen($message) > 300) {
@@ -254,10 +257,11 @@ class BookingController extends Controller
     public function requestGuestPlayer(): void
     {
         $user = $this->guard(['customer']);
+        RateLimit::hit('match:' . $user['id'], 25, 600);
         $body = $this->body();
         $challengeId = (int)($body['challenge_id'] ?? 0);
         $teamName = trim((string)($body['team_name'] ?? ''));
-        $phone = trim((string)($body['contact_phone'] ?? ''));
+        $phone = preg_replace('/\s+/', '', (string)($body['contact_phone'] ?? ''));
         $message = trim((string)($body['message'] ?? ''));
         if ($challengeId < 1 || mb_strlen($teamName) < 2 || mb_strlen($teamName) > 80
             || !preg_match('/^(0|\\+84)\\d{9}$/', $phone) || mb_strlen($message) > 300) {
@@ -375,6 +379,7 @@ class BookingController extends Controller
     public function book(): void
     {
         $u = $this->guard(['customer']);
+        RateLimit::hit('book:' . $u['id'], 25, 600, 'Bạn đặt sân quá nhanh. Vui lòng chờ vài phút rồi thử lại.');
         Booking::expireHolds();
         $b = $this->body();
         [$pitch, $date, $hours] = $this->bookingSelection($b);
@@ -457,10 +462,14 @@ class BookingController extends Controller
     }
     public function sepayWebhook(): void
     {
+        RateLimit::hit('webhook:' . Auth::ip(), 60, 60);
         if (SEPAY_WEBHOOK_SECRET === '') {
             Http::error('Webhook chưa được cấu hình.', 503);
         }
-        $rawBody = file_get_contents('php://input');
+        $rawBody = file_get_contents('php://input', false, null, 0, 65537);
+        if ($rawBody === false || strlen($rawBody) > 65536) {
+            Http::error('Nội dung webhook vượt quá dung lượng cho phép.', 413);
+        }
         $signature = (string)($_SERVER['HTTP_X_SEPAY_SIGNATURE'] ?? '');
         $timestamp = (string)($_SERVER['HTTP_X_SEPAY_TIMESTAMP'] ?? '');
         if (!ctype_digit($timestamp) || abs(time() - (int)$timestamp) > 300) {
@@ -490,9 +499,12 @@ class BookingController extends Controller
             Http::error('Ngày giao dịch không hợp lệ.', 400);
         }
 
-        // SePay dùng id=0 cho webhook gửi thử; chỉ xác nhận giao dịch thật có ID dương.
-        Http::json(Database::transaction(function () use ($payload, $date) {
-            $transactionId = ltrim((string)$payload['id'], '0');
+        // SePay dùng id=0 cho webhook gửi thử; chỉ xác nhận giao dịch thật có ID dương trong phạm vi BIGINT UNSIGNED.
+        $transactionId = ltrim((string)$payload['id'], '0');
+        if ($transactionId !== '' && (strlen($transactionId) > 20 || (strlen($transactionId) === 20 && strcmp($transactionId, '18446744073709551615') > 0))) {
+            Http::error('Mã giao dịch không hợp lệ.', 400);
+        }
+        Http::json(Database::transaction(function () use ($payload, $date, $transactionId) {
             if ($transactionId !== '') {
                 if (isset($payload['content']) && !is_string($payload['content'])) {
                     Http::error('Nội dung giao dịch không hợp lệ.', 400);
@@ -556,6 +568,7 @@ class BookingController extends Controller
             $list[] = [
                 'id' => (int)$b['id'], 'code' => $b['code'], 'pitch' => $b['pitch'], 'date' => $b['date'],
                 'from' => (int)$b['start_hour'], 'to' => (int)$b['end_hour'], 'total' => (int)$b['total'],
+                'subtotal' => (int)$b['subtotal'], 'discount' => (int)$b['discount'], 'voucher_code' => $b['voucher_code'],
                 'status' => $b['status'], 'status_text' => STATUS_VI[$b['status']], 'refund' => $b['refund_status'],
                 'refund_amount' => (int)$b['refund_amount'], 'cancellation_fee' => (int)$b['cancellation_fee'],
                 'can_cancel' => Booking::canCancel($b), 'pitch_type' => $b['pitch_type'],
@@ -573,11 +586,17 @@ class BookingController extends Controller
     public function cancelStart(): void
     {
         $u = $this->guard(['customer']);
-        $b = Booking::mine((int)($this->body()['booking_id'] ?? 0), (int)$u['id']);
-        if (!$b || !Booking::canCancel($b)) {
-            Http::error('Đơn này không thể hủy (đã checkin, đã hủy, hết hạn hoặc không còn trong thời gian cho phép).', 422);
-        }
-        Http::json(['token' => Booking::startCancel((int)$b['id'], (int)$u['id'])]);
+        RateLimit::hit('cancel:' . $u['id'], 15, 600);
+        $bid = (int)($this->body()['booking_id'] ?? 0);
+        $token = Database::transaction(function () use ($bid, $u) {
+            Database::q("SELECT id FROM bookings WHERE id=? AND user_id=? FOR UPDATE", [$bid, (int)$u['id']])->fetchColumn();
+            $b = Booking::mine($bid, (int)$u['id']);
+            if (!$b || !Booking::canCancel($b)) {
+                Http::error('Đơn này không thể hủy (đã checkin, đã hủy, hết hạn hoặc không còn trong thời gian cho phép).', 422);
+            }
+            return Booking::startCancel((int)$b['id'], (int)$u['id']);
+        });
+        Http::json(['token' => $token]);
     }
     // Bước 2: token + mật khẩu + gõ "HUY"
     public function cancelConfirm(): void
@@ -585,13 +604,21 @@ class BookingController extends Controller
         $u = $this->guard(['customer']);
         $b = $this->body();
         $bid = (int)($b['booking_id'] ?? 0);
+        $pwScope = 'pw-check:#' . (int)$u['id'];
+        if (User::failedAttempts($pwScope, Auth::ip()) >= 5) {
+            header('Retry-After: 900');
+            Http::error('Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút.', 429);
+        }
         if (strtoupper(trim((string)($b['phrase'] ?? ''))) !== 'HUY') {
             Http::error('Vui lòng gõ HUY để xác nhận.', 422);
         }
-        if (!User::passwordOk((int)$u['id'], (string)($b['password'] ?? ''))) {
+        $pw = (string)($b['password'] ?? '');
+        if (strlen($pw) > 72 || !User::passwordOk((int)$u['id'], $pw)) {
+            User::logFail($pwScope, Auth::ip());
             Audit::log('cancel_bad_password', (string)$bid);
             Http::error('Mật khẩu không đúng.', 403);
         }
+        User::clearFails($pwScope);
         Http::json(Database::transaction(function () use ($bid, $u, $b) {
             $done = Booking::confirmCancel($bid, (int)$u['id'], (string)($b['token'] ?? ''));
             if (!$done) {

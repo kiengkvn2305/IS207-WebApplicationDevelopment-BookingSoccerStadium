@@ -215,10 +215,8 @@ class MatchChallenge
         if ($challengeId === null) {
             return false;
         }
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($challengeId, $requestId, $userId, $action) {
             if (!self::lockActiveChallenge($challengeId, $userId)) {
-                Database::rollBack();
                 return false;
             }
             $request = Database::q("SELECT r.id,r.challenge_id,r.status,c.status challenge_status
@@ -228,7 +226,6 @@ class MatchChallenge
                     AND b.status IN ('confirmed','paid')
                     AND TIMESTAMP(b.date,MAKETIME(b.start_hour,0,0))>NOW() FOR UPDATE", [$requestId, $userId])->fetch();
             if (!$request || $request['challenge_status'] !== 'open' || $request['status'] !== 'pending') {
-                Database::rollBack();
                 return false;
             }
             if ($action === 'accept') {
@@ -239,12 +236,8 @@ class MatchChallenge
             } else {
                 Database::q("UPDATE match_requests SET status='declined' WHERE id=?", [$requestId]);
             }
-            Database::commit();
             return true;
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function decidePlayerRequest(int $requestId, int $userId, string $action): bool
@@ -254,10 +247,8 @@ class MatchChallenge
         if ($challengeId === null) {
             return false;
         }
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($challengeId, $requestId, $userId, $action) {
             if (!self::lockActiveChallenge($challengeId, $userId)) {
-                Database::rollBack();
                 return false;
             }
             $request = Database::q("SELECT r.id,r.challenge_id,r.status,c.status challenge_status,
@@ -267,8 +258,7 @@ class MatchChallenge
                 WHERE r.id=? AND c.creator_id=? AND r.request_type='player'
                     AND b.status IN ('confirmed','paid')
                     AND TIMESTAMP(b.date,MAKETIME(b.start_hour,0,0))>NOW() FOR UPDATE", [$requestId, $userId])->fetch();
-            if (!$request || !in_array($request['challenge_status'], ['open','matched'], true)) {
-                Database::rollBack();
+            if (!$request || !in_array($request['challenge_status'], ['open', 'matched'], true)) {
                 return false;
             }
             $request['accepted_players'] = self::acceptedPlayerCount($challengeId);
@@ -283,22 +273,16 @@ class MatchChallenge
             } elseif ($action === 'remove' && $request['status'] === 'accepted') {
                 Database::q("UPDATE match_requests SET status='declined' WHERE id=?", [$requestId]);
             } else {
-                Database::rollBack();
                 return false;
             }
-            Database::commit();
             return true;
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 
     public static function manageGuestPlayers(int $challengeId, int $userId, string $action, ?int $playersNeeded = null): bool
     {
         self::closeExpired();
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($challengeId, $userId, $action, $playersNeeded) {
             $challenge = Database::q(
                 "SELECT c.id,c.players_needed,c.join_open
                 FROM match_challenges c JOIN bookings b ON b.id=c.booking_id
@@ -308,14 +292,12 @@ class MatchChallenge
                 [$challengeId, $userId]
             )->fetch();
             if (!$challenge) {
-                Database::rollBack();
                 return false;
             }
             $challenge['accepted_players'] = self::acceptedPlayerCount($challengeId);
             if ($action === 'capacity') {
                 if ($playersNeeded === null || $playersNeeded < 0 || $playersNeeded > 30
                     || $playersNeeded < (int)$challenge['accepted_players']) {
-                    Database::rollBack();
                     return false;
                 }
                 Database::q(
@@ -327,20 +309,14 @@ class MatchChallenge
                 Database::q("UPDATE match_challenges SET join_open=0 WHERE id=?", [$challengeId]);
             } elseif ($action === 'open') {
                 if ((int)$challenge['accepted_players'] >= (int)$challenge['players_needed']) {
-                    Database::rollBack();
                     return false;
                 }
                 Database::q("UPDATE match_challenges SET join_open=1 WHERE id=?", [$challengeId]);
             } else {
-                Database::rollBack();
                 return false;
             }
-            Database::commit();
             return true;
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 
     private static function requestChallengeId(int $requestId, string $type): ?int
@@ -370,21 +346,17 @@ class MatchChallenge
 
     public static function cancel(int $challengeId, int $userId): bool
     {
-        Database::beginTransaction();
-        try {
+        return Database::transaction(function () use ($challengeId, $userId) {
             $challenge = Database::q("SELECT id FROM match_challenges
                 WHERE id=? AND creator_id=? AND status='open' FOR UPDATE", [$challengeId, $userId])->fetch();
             if (!$challenge) {
-                Database::rollBack();
                 return false;
             }
-            Database::q("UPDATE match_challenges SET status='cancelled' WHERE id=?", [$challengeId]);
+            Database::q("UPDATE match_challenges SET status='cancelled',join_open=0 WHERE id=?", [$challengeId]);
             Notification::notifyChallengeApplicants($challengeId, 'Kèo giao hữu đã đóng', 'Đội tạo kèo đã đóng kèo này.');
-            Database::commit();
+            Database::q("UPDATE match_requests SET status='declined'
+                WHERE challenge_id=? AND status IN ('pending','accepted')", [$challengeId]);
             return true;
-        } catch (Throwable $e) {
-            Database::rollBack();
-            throw $e;
-        }
+        });
     }
 }

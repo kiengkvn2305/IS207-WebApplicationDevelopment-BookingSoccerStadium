@@ -60,15 +60,38 @@ class User
     }
     public static function failedAttempts(string $email, string $ip): int
     {
-        return (int)Database::q("SELECT COUNT(*) FROM login_attempts WHERE created_at > NOW() - INTERVAL 15 MINUTE AND (email=? OR ip=?)", [$email, $ip])->fetchColumn();
+        return (int)Database::q(
+            "SELECT COUNT(*) FROM login_attempts WHERE created_at > NOW() - INTERVAL 15 MINUTE AND email=? AND ip=?",
+            [mb_substr($email, 0, 120), substr($ip, 0, 45)]
+        )->fetchColumn();
+    }
+    public static function ipFailedAttempts(string $ip): int
+    {
+        return (int)Database::q(
+            "SELECT COUNT(*) FROM login_attempts WHERE created_at > NOW() - INTERVAL 15 MINUTE AND ip=?",
+            [substr($ip, 0, 45)]
+        )->fetchColumn();
+    }
+    public static function emailFailedAttempts(string $email): int
+    {
+        return (int)Database::q(
+            "SELECT COUNT(*) FROM login_attempts WHERE created_at > NOW() - INTERVAL 15 MINUTE AND email=?",
+            [mb_substr($email, 0, 120)]
+        )->fetchColumn();
     }
     public static function logFail(string $email, string $ip): void
     {
-        Database::q("INSERT INTO login_attempts(email,ip) VALUES(?,?)", [$email, $ip]);
+        Database::q(
+            "INSERT INTO login_attempts(email,ip) VALUES(?,?)",
+            [mb_substr($email, 0, 120), substr($ip, 0, 45)]
+        );
+        if (random_int(1, 20) === 1) {
+            Database::q("DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL 1 DAY LIMIT 500");
+        }
     }
     public static function clearFails(string $email): void
     {
-        Database::q("DELETE FROM login_attempts WHERE email=?", [$email]);
+        Database::q("DELETE FROM login_attempts WHERE email=?", [mb_substr($email, 0, 120)]);
     }
 
     // Admin

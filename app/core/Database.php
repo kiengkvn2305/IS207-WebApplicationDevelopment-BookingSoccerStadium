@@ -19,6 +19,7 @@ class Database
                 PDO::ATTR_EMULATE_PREPARES => false,
             ]);
             self::$pdo->exec("SET time_zone = '+07:00'");
+            self::$pdo->exec('SET SESSION innodb_lock_wait_timeout = 10');
         }
         return self::$pdo;
     }

@@ -82,6 +82,7 @@
   document.addEventListener('click', async (e) => {
     const reviewButton = e.target.closest('button[data-review-act]');
     if (reviewButton) {
+      reviewButton.disabled = true;
       try {
         await api('admin/review', {
           method: 'POST',
@@ -91,6 +92,7 @@
         await load();
       } catch (err) {
         flash(err.message, 'err');
+        reviewButton.disabled = false;
       }
       return;
     }
@@ -115,6 +117,7 @@
     }
     const b = e.target.closest('button[data-act]');
     if (!b) return;
+    b.disabled = true;
     try {
       await api('admin/user', {
         method: 'POST',
@@ -124,6 +127,7 @@
       await load();
     } catch (err) {
       flash(err.message, 'err');
+      b.disabled = false;
     }
   });
   $('#voucherType').addEventListener('change', () => {
