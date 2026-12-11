@@ -436,7 +436,7 @@ class BookingController extends Controller
         $u = $this->guard(['customer']);
         Booking::expireHolds();
         $b = Booking::mine((int)($_GET['id'] ?? 0), (int)$u['id']);
-        if (!$b || $b['status'] !== 'pending') {
+        if (!$b || !in_array($b['status'], ['pending', 'confirmed'], true)) {
             Http::error('Đơn không còn chờ thanh toán.', 404);
         }
         Http::json(['pay' => Booking::payInfo($b)]);
@@ -527,17 +527,19 @@ class BookingController extends Controller
                     $bookingId = Notification::bookingIdByCode(strtoupper($matches[1]));
                     if ($bookingId !== null) {
                         $isCancellationFee = preg_match('/\\bHUY\\s+SAN\\b/i', (string)($payload['content'] ?? '')) === 1;
+                        $customerTitle = $isCancellationFee ? 'Đã xác nhận phí hủy sân' : 'Thanh toán thành công';
                         $customerMessage = $isCancellationFee
-                            ? 'Đã nhận và xác nhận tự động phí hủy sân của bạn.'
-                            : 'Giao dịch thanh toán sân của bạn đã được xác nhận tự động.';
+                            ? 'Tài khoản đã nhận đủ phí hủy sân; lịch đặt của bạn đã được hủy tự động.'
+                            : 'Tài khoản đã nhận đủ tiền; đơn đặt sân của bạn đã được xác nhận thanh toán tự động mà không cần chờ xác minh.';
+                        $ownerTitle = $isCancellationFee ? 'Đã nhận phí hủy sân' : 'Đã nhận tiền thanh toán sân';
                         $ownerMessage = $isCancellationFee
-                            ? 'Đã nhận phí hủy sân qua chuyển khoản.'
-                            : 'Đã nhận thanh toán sân qua chuyển khoản.';
+                            ? 'Tài khoản ngân hàng vừa nhận đủ phí hủy sân; khung giờ đã tự động mở lại.'
+                            : 'Tài khoản ngân hàng vừa nhận đủ tiền chuyển khoản; đơn đặt sân đã tự động chuyển sang Đã thanh toán.';
                         Notification::notifyBookingParties(
                             $bookingId,
-                            'Đã xác nhận giao dịch',
+                            $customerTitle,
                             $customerMessage,
-                            'Đã nhận thanh toán',
+                            $ownerTitle,
                             $ownerMessage
                         );
                         if ($isCancellationFee) {

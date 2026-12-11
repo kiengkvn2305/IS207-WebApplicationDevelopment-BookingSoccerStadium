@@ -28,6 +28,11 @@
     try {
       const r = await api('login', { method: 'POST', body: data(e.target) });
       const intent = App.peekLoginIntent();
+      if (r.role && r.role !== 'customer') {
+        App.consumeLoginIntent();
+        location.href = r.redirect;
+        return;
+      }
       if (intent?.returnTo && !new URL(intent.returnTo, location.href).pathname.endsWith('/dat-san')) {
         App.consumeLoginIntent();
       }

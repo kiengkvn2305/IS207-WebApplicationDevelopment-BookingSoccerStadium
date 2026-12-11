@@ -86,4 +86,9 @@ Với database hiện hữu, sau bản nâng cấp kế toán ở trên, chạy 
 - Chủ sân → **Voucher của tôi**: tạo/bật/tắt mã chỉ dùng tại cụm sân của chính mình. Admin chỉ quản lý voucher toàn hệ thống, không nhận số lượt dùng của voucher riêng chủ sân.
 - Admin → **Sân của chủ sân**: tra chủ sân/cụm sân, khóa từng sân với lý do hoặc gỡ khóa. Khóa admin độc lập với tạm ngưng của chủ sân, không thể bị chủ sân tự mở lại. Không xóa lịch đã đặt; gửi lý do cho chủ sân và khách có lịch sắp tới để phối hợp xử lý.
 - Cả ba vai trò có thông báo và nút xóa từng thông báo của chính mình. Admin nhận thông báo chủ sân mới chờ duyệt.
-- **Tìm đối thủ giao hữu** và **Đá vãng lai** là hai mục riêng trên thanh công cụ. Đăng nhập từ đặt sân/tham gia kèo sẽ quay lại đúng lựa chọn trước đó, kiểm tra lại tình trạng giờ/kèo và không tự tạo đơn hay gửi lời mời.
+- **Tìm đối thủ giao hữu** và **Đá vãng lai** là hai mục riêng trên thanh công cụ. Đăng nhập từ đặt sân/tham gia kèo sẽ quay lại đúng lựa chọn trước đó (với tài khoản khách hàng), kiểm tra lại tình trạng giờ/kèo và không tự tạo đơn hay gửi lời mời.
+
+## Giao diện 2 chủ đề CLB & Phòng chống spam / phá hoại
+
+- **Thương hiệu & giao diện:** **Booking Stadium** hỗ trợ chuyển nhanh giữa **nền sáng (Real Madrid · Santiago Bernabéu)** và **nền tối (Manchester United · Old Trafford)** với nền sân vận động mờ dịu mắt và lớp kính mờ, áp dụng tức thì qua `theme-boot.js` không chớp màn hình.
+- **Chống spam đăng nhập & DoS:** [RateLimit](app/core/RateLimit.php) chặn flood ở tầng file trước khi chạm DB/bcrypt (`429` + `Retry-After`); bảng `login_attempts` tách 3 ngưỡng độc lập (5 lần sai/cặp `email+ip`, 15 lần sai/IP, 20 lần sai/email) chống khóa oan quản trị viên và tự dọn bản ghi cũ >24h; giới hạn payload JSON ≤64 KB (`413`), giới hạn ảnh ≤8000×8000 px, giới hạn tối đa 10 lịch đặt chưa thanh toán đang hoạt động mỗi khách, và `innodb_lock_wait_timeout = 10` (trả `503` khi tranh chấp khóa).

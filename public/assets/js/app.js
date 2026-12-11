@@ -9,7 +9,17 @@ const App = (() => {
     );
   const money = (n) => Number(n).toLocaleString('vi-VN') + 'đ';
   const pad = (h) => String(h).padStart(2, '0') + ':00';
-  const dmy = (s) => String(s).split('-').reverse().join('/');
+  const dmy = (s) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s ?? '').trim());
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : String(s ?? '');
+  };
+  const dmyTime = (s) => {
+    const raw = String(s ?? '').trim();
+    if (!raw) return '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(raw);
+    if (!match) return raw;
+    return `${match[3]}/${match[2]}/${match[1]}${match[4] ? ` ${match[4]}` : ''}`;
+  };
   const LOGIN_INTENT_KEY = 'sannha-login-intent';
 
   function currentPath() {
@@ -183,7 +193,57 @@ const App = (() => {
     }
   }
 
+  function initDateInputs() {
+    const proto = HTMLInputElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach((input) => {
+      if (input.dataset.dmyEnhanced) return;
+      input.dataset.dmyEnhanced = '1';
+      const isDateTime = input.type === 'datetime-local';
+      const wrap = document.createElement('span');
+      wrap.className = 'date-display-wrap';
+      const display = document.createElement('span');
+      display.className = 'date-display-text';
+      display.setAttribute('aria-hidden', 'true');
+      input.parentNode.insertBefore(wrap, input);
+      wrap.append(input, display);
+
+      const sync = () => {
+        const val = desc.get.call(input);
+        if (!val) {
+          display.textContent = isDateTime ? 'dd/mm/yyyy --:--' : 'dd/mm/yyyy';
+          display.classList.add('is-empty');
+        } else {
+          display.textContent = isDateTime ? dmyTime(val) : dmy(val);
+          display.classList.remove('is-empty');
+        }
+      };
+
+      Object.defineProperty(input, 'value', {
+        configurable: true,
+        get() {
+          return desc.get.call(this);
+        },
+        set(v) {
+          desc.set.call(this, v);
+          sync();
+        },
+      });
+
+      input.addEventListener('input', sync);
+      input.addEventListener('change', sync);
+      input.addEventListener('click', () => {
+        try {
+          if (typeof input.showPicker === 'function') input.showPicker();
+        } catch (_) {}
+      });
+      input.form?.addEventListener('reset', () => setTimeout(sync, 0));
+      sync();
+    });
+  }
+
   async function init() {
+    initDateInputs();
     let theme = 'dark';
     try {
       theme = localStorage.getItem('sannha-theme') === 'light' ? 'light' : 'dark';
@@ -272,7 +332,7 @@ const App = (() => {
     select(location.hash, false);
   }
   return {
-    $, esc, money, pad, dmy, api, flash, init, setupProfile, setupAccountMenu,
+    $, esc, money, pad, dmy, dmyTime, api, flash, init, setupProfile, setupAccountMenu,
     rememberLoginIntent,
     peekLoginIntent: () => readLoginIntent(false),
     consumeLoginIntent: () => readLoginIntent(true),

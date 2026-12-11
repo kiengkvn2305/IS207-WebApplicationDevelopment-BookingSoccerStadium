@@ -1,6 +1,13 @@
 (async () => {
-  const { $, esc, money, pad, dmy, api, flash } = App;
+  const { $, esc, money, pad, dmy, dmyTime, api, flash } = App;
   const user = await App.init();
+  if (!user || user.role !== 'owner') {
+    location.replace('login');
+    return;
+  }
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) location.reload();
+  });
   $('#accountMenu').hidden = !user;
   App.setupProfile(user);
   App.setupAccountMenu();
@@ -27,6 +34,12 @@
     ownerData = d;
     document.dispatchEvent(new Event('ownerready'));
     const matchAlerts = d.match_alerts || [];
+    const alertNav = document.querySelector('.dashboard-nav a[href="#owner-alerts"]');
+    if (alertNav) {
+      alertNav.textContent = matchAlerts.length
+        ? `Cảnh báo kèo (${matchAlerts.length})`
+        : 'Cảnh báo kèo';
+    }
     $('#matchAlerts').innerHTML = matchAlerts
       .map((alert) => {
         const id = Number(alert.id);
@@ -149,7 +162,7 @@
         <td>${dmy(b.date)}<br><small>${pad(b.start_hour)}–${pad(b.end_hour)}</small></td>
         <td>${money(b.total)}${+b.discount > 0 ? `<br><small>${esc(b.voucher_code)} · giảm ${money(b.discount)}</small>` : ''}
           ${b.status === 'cancel_fee_pending' ? `<br><small>Phí hủy: ${money(b.cancellation_fee)}</small>` : ''}</td>
-        <td><span class="tag ${esc(b.status)}">${esc(b.status_text)}</span>${b.checked_in_at ? `<p>Đã checkin: ${esc(b.checked_in_at)}</p>` : ''}${rf}</td><td>${act.join(' ')}</td></tr>`;
+        <td><span class="tag ${esc(b.status)}">${esc(b.status_text)}</span>${b.checked_in_at ? `<p>Đã checkin: ${esc(dmyTime(b.checked_in_at))}</p>` : ''}${rf}</td><td>${act.join(' ')}</td></tr>`;
         })
         .join('') || '<tr><td colspan="7" class="empty">Chưa có đơn nào.</td></tr>';
   }
@@ -467,6 +480,11 @@
     } catch (error) { $('#pitchPriceError').textContent = error.message; }
     finally { submit.disabled = false; }
   };
+  let collectPoll = null;
+  const stopCollectPoll = () => {
+    clearInterval(collectPoll);
+    collectPoll = null;
+  };
   async function openCollection(id, button) {
     button.disabled = true;
     try {
@@ -478,10 +496,28 @@
       $('#collectQr').src = p.qr;
       $('#collectBankInfo').textContent = `${p.bank} · ${p.account_no} · ${p.account_name} · ${money(p.amount)} · Nội dung: ${p.content}`;
       updateCollection();
+      stopCollectPoll();
+      if (p.sepay_secret_configured) {
+        collectPoll = setInterval(async () => {
+          if (!$('#collectPaymentDlg').open || $('#collectMethod').value !== 'bank_transfer') return;
+          try {
+            const overview = await api('owner/overview');
+            const updated = overview.bookings.find((item) => Number(item.id) === Number(b.id));
+            if (updated?.status === 'paid') {
+              stopCollectPoll();
+              $('#collectPaymentDlg').close();
+              flash(`Thanh toán thành công! Tài khoản đã nhận đủ tiền cho đơn ${b.code}.`);
+              document.dispatchEvent(new Event('ownerpaymentchange'));
+              await load();
+            }
+          } catch (_) {}
+        }, 3000);
+      }
       $('#collectPaymentDlg').showModal();
     } catch (error) { flash(error.message, 'err'); }
     finally { button.disabled = false; }
   }
+  $('#collectPaymentDlg').addEventListener('close', stopCollectPoll);
   function updateCollection() {
     const cash = $('#collectMethod').value === 'cash';
     $('#collectCashFields').hidden = !cash;

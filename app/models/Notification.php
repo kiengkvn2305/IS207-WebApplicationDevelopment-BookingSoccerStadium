@@ -26,11 +26,13 @@ class Notification
 
     public static function bookingDetails(array $booking): string
     {
+        $ts = strtotime((string)$booking['date']);
+        $dateText = $ts !== false ? date('d/m/Y', $ts) : (string)$booking['date'];
         return sprintf(
             '%s · %s · %s %02d:00–%02d:00 · Mã %s',
             $booking['venue_name'] ?: 'Cụm sân',
             $booking['pitch'],
-            $booking['date'],
+            $dateText,
             $booking['start_hour'],
             $booking['end_hour'],
             $booking['code']

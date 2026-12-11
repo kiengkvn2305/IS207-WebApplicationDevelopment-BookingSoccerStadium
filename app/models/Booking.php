@@ -67,11 +67,11 @@ class Booking
                 Database::rollBack();
                 return ['id' => 0, 'error' => 'Sân hoặc khung giờ không còn khả dụng. Vui lòng chọn lại.'];
             }
-            $activeUnpaid = (int)Database::q(
-                "SELECT COUNT(*) FROM bookings WHERE user_id=? AND status IN ('confirmed','pending','cancel_fee_pending')
-                AND TIMESTAMP(date,MAKETIME(end_hour,0,0))>NOW()",
+            $activeUnpaid = count(Database::q(
+                "SELECT id FROM bookings WHERE user_id=? AND status IN ('confirmed','pending','cancel_fee_pending')
+                AND TIMESTAMP(date,MAKETIME(end_hour,0,0))>NOW() FOR UPDATE",
                 [$uid]
-            )->fetchColumn();
+            )->fetchAll());
             if ($activeUnpaid >= 10) {
                 Database::rollBack();
                 return ['id' => 0, 'error' => 'Bạn đã đạt giới hạn 10 lịch đặt chưa thanh toán đang hoạt động.'];
@@ -166,7 +166,8 @@ class Booking
 
     public static function payInfo(array $b): array
     {
-        return self::buildPayInfo($b, (int)$b['total'], 'SAN ' . $b['code'], (int)$b['left_s']);
+        return self::buildPayInfo($b, (int)$b['total'], 'SAN ' . $b['code'], (int)$b['left_s'])
+            + ['is_confirmed' => $b['status'] === 'confirmed'];
     }
 
     public static function cancellationPayInfo(array $b): array
@@ -416,7 +417,7 @@ class Booking
                 Database::commit();
                 return 'unmatched';
             }
-            if ($booking['status'] !== 'pending') {
+            if (!in_array($booking['status'], ['pending', 'confirmed'], true)) {
                 $status = $booking['status'] === 'paid' ? 'already_paid' : 'not_pending';
                 Database::q(
                     "UPDATE sepay_webhook_events SET booking_id=?,status=? WHERE transaction_id=?",
@@ -433,7 +434,8 @@ class Booking
                 Database::commit();
                 return 'amount_mismatch';
             }
-            if (strtotime($booking['expires_at']) <= time() || strtotime($date) > strtotime($booking['expires_at'])) {
+            $isPending = $booking['status'] === 'pending';
+            if ($isPending && (strtotime($booking['expires_at']) <= time() || strtotime($date) > strtotime($booking['expires_at']))) {
                 Database::q(
                     "UPDATE sepay_webhook_events SET booking_id=?,status='late' WHERE transaction_id=?",
                     [$booking['id'], $transactionId]
@@ -442,8 +444,11 @@ class Booking
                 return 'late';
             }
 
-            $updated = Database::q("UPDATE bookings SET status='paid',paid_at=NOW(),confirmed_by=NULL
-                WHERE id=? AND status='pending' AND expires_at>NOW()", [$booking['id']]);
+            $updated = $isPending
+                ? Database::q("UPDATE bookings SET status='paid',paid_at=NOW(),confirmed_by=NULL
+                    WHERE id=? AND status='pending' AND expires_at>NOW()", [$booking['id']])
+                : Database::q("UPDATE bookings SET status='paid',paid_at=NOW(),confirmed_by=NULL
+                    WHERE id=? AND status='confirmed'", [$booking['id']]);
             if ($updated->rowCount() === 0) {
                 Database::q(
                     "UPDATE sepay_webhook_events SET booking_id=?,status='late' WHERE transaction_id=?",
@@ -453,8 +458,8 @@ class Booking
                 return 'late';
             }
             Database::q(
-                "INSERT INTO payments(booking_id,amount,confirmed_by) VALUES(?,?,NULL)",
-                [$booking['id'], $amount]
+                "INSERT INTO payments(booking_id,amount,method,reference,confirmed_by) VALUES(?,?,'vietqr',?,NULL)",
+                [$booking['id'], $amount, $referenceCode !== '' ? mb_substr($referenceCode, 0, 100) : null]
             );
             Database::q(
                 "UPDATE sepay_webhook_events SET booking_id=?,status='paid' WHERE transaction_id=?",

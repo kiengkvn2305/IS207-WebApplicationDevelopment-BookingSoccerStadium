@@ -46,13 +46,15 @@ class OwnerReportController extends Controller
         foreach ($r['series'] as $row) { $series[] = array_values($row); }
         $pitches = [['Sân', 'Thực thu', 'Đã hoàn', 'Sau hoàn']];
         foreach ($r['by_pitch'] as $row) { $pitches[] = array_values($row); }
+        $fmtDate = static fn ($v) => ($ts = strtotime((string)$v)) !== false ? date('d/m/Y', $ts) : (string)$v;
+        $fmtDateTime = static fn ($v) => ($ts = strtotime((string)$v)) !== false ? date('d/m/Y H:i', $ts) : (string)$v;
         $payments = [['Thời gian thu', 'Cụm sân', 'Sân', 'Mã đơn', 'Khách', 'Ngày đá', 'Từ giờ', 'Đến giờ', 'Phương thức', 'Thực thu (VND)', 'Khách đưa', 'Trả lại', 'Tham chiếu']];
         foreach ($r['payments'] as $p) {
-            $payments[] = [$p['created_at'], $r['venue'], $p['pitch'], $p['code'], $p['customer'], $p['date'], (int)$p['start_hour'], (int)$p['end_hour'],
+            $payments[] = [$fmtDateTime($p['created_at']), $r['venue'], $p['pitch'], $p['code'], $p['customer'], $fmtDate($p['date']), (int)$p['start_hour'], (int)$p['end_hour'],
                 $p['method'], (int)$p['amount'], $p['cash_received'] === null ? '' : (int)$p['cash_received'], $p['cash_change'] === null ? '' : (int)$p['cash_change'], $p['reference'] ?? ''];
         }
         $refunds = [['Thời gian hoàn', 'Sân', 'Mã đơn', 'Khách', 'Tiền hoàn (VND)']];
-        foreach ($r['refunds'] as $p) { $refunds[] = [$p['created_at'], $p['pitch'], $p['code'], $p['customer'], (int)$p['amount']]; }
+        foreach ($r['refunds'] as $p) { $refunds[] = [$fmtDateTime($p['created_at']), $p['pitch'], $p['code'], $p['customer'], (int)$p['amount']]; }
         $file = Spreadsheet::build(['Tong quan KPI' => $summary, 'Bieu do so lieu' => $series, 'Theo san' => $pitches, 'Phieu thu' => $payments, 'Tien hoan' => $refunds]);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="doanh-thu-' . $year . '-' . sprintf('%02d', $month) . '.xlsx"');

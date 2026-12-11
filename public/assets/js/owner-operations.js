@@ -1,5 +1,5 @@
 (() => {
-  const { $, api, esc, pad, dmy, money } = App;
+  const { $, api, esc, pad, dmy, dmyTime, money } = App;
   let stream = null, timer = null, confirmedPayload = '', looking = false;
   const canvas = $('#checkinCanvas');
   const context = canvas.getContext('2d', {willReadFrequently: true});
@@ -16,7 +16,7 @@
   function clearResult() { confirmedPayload = ''; $('#checkinResult').hidden = true; $('#confirmCheckin').hidden = true; }
   function renderBooking(b, done = false) {
     $('#checkinResult').hidden = false;
-    $('#checkinResult').innerHTML = `<h3>${esc(b.venue)} · ${esc(b.pitch)}</h3><p><b>${esc(b.customer)}</b> · ${esc(b.phone)}</p><p>Mã đơn: <b>${esc(b.code)}</b> · ${dmy(b.date)} · ${pad(b.start_hour)}–${pad(b.end_hour)}</p><p>${b.checked_in_at ? `Đã checkin: ${esc(b.checked_in_at)}` : 'Mã hợp lệ · khách chưa check-in'}</p>${done && b.status === 'confirmed' ? `<button class="btn" type="button" data-act="collect-payment" data-id="${+b.id}">Thanh toán sân này</button>` : b.status === 'paid' ? '<span class="tag paid">Đã thanh toán</span>' : ''}`;
+    $('#checkinResult').innerHTML = `<h3>${esc(b.venue)} · ${esc(b.pitch)}</h3><p><b>${esc(b.customer)}</b> · ${esc(b.phone)}</p><p>Mã đơn: <b>${esc(b.code)}</b> · ${dmy(b.date)} · ${pad(b.start_hour)}–${pad(b.end_hour)}</p><p>${b.checked_in_at ? `Đã checkin: ${esc(dmyTime(b.checked_in_at))}` : 'Mã hợp lệ · khách chưa check-in'}</p>${done && b.status === 'confirmed' ? `<button class="btn" type="button" data-act="collect-payment" data-id="${+b.id}">Thanh toán sân này</button>` : b.status === 'paid' ? '<span class="tag paid">Đã thanh toán</span>' : ''}`;
   }
   async function lookup(payload) {
     if (looking) return;
@@ -92,26 +92,36 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
   document.addEventListener('ownerpaymentchange', () => { if (confirmedPayload) lookup(confirmedPayload); });
   window.addEventListener('pagehide', stopCamera);
+  function setVoucherMessage(text, isError = false) {
+    $('#ownerVoucherMessage').textContent = text;
+    $('#ownerVoucherMessage').className = isError ? 'error' : 'hint';
+  }
   async function loadVouchers() {
     try {
       const {vouchers} = await api('owner/vouchers');
-      $('#ownerVoucherRows').innerHTML = vouchers.map((v) => `<tr><td>${esc(v.code)}</td><td>${v.discount_type === 'percent' ? `${+v.discount_value}%` : money(v.discount_value)}</td><td>${money(v.min_total)}</td><td>${esc(v.starts_at)} – ${esc(v.ends_at)}</td><td>${+v.usage_count}${v.usage_limit === null ? '' : ` / ${+v.usage_limit}`}</td><td>${+v.active ? 'Đang bật' : 'Đã tắt'}</td><td><button class="btn ghost sm" type="button" data-owner-voucher="${+v.id}" data-enable="${+v.active ? '0' : '1'}">${+v.active ? 'Tắt' : 'Bật'}</button></td></tr>`).join('') || '<tr><td colspan="7">Bạn chưa tạo voucher.</td></tr>';
-    } catch (error) { $('#ownerVoucherMessage').textContent = error.message; }
+      $('#ownerVoucherRows').innerHTML = vouchers.map((v) => `<tr><td>${esc(v.code)}</td><td>${v.discount_type === 'percent' ? `${+v.discount_value}%` : money(v.discount_value)}</td><td>${money(v.min_total)}</td><td>${esc(dmyTime(v.starts_at))} – ${esc(dmyTime(v.ends_at))}</td><td>${+v.usage_count}${v.usage_limit === null ? '' : ` / ${+v.usage_limit}`}</td><td>${+v.active ? 'Đang bật' : 'Đã tắt'}</td><td><button class="btn ghost sm" type="button" data-owner-voucher="${+v.id}" data-enable="${+v.active ? '0' : '1'}">${+v.active ? 'Tắt' : 'Bật'}</button></td></tr>`).join('') || '<tr><td colspan="7">Bạn chưa tạo voucher.</td></tr>';
+    } catch (error) { setVoucherMessage(error.message, true); }
   }
   const form = $('#ownerVoucherForm');
-  form.elements.discount_type.onchange = () => { form.elements.discount_value.max = form.elements.discount_type.value === 'percent' ? '100' : '5000000'; };
+  form.elements.discount_type.onchange = () => {
+    const isPercent = form.elements.discount_type.value === 'percent';
+    form.elements.discount_value.max = isPercent ? '100' : '5000000';
+    if (isPercent && Number(form.elements.discount_value.value) > 100) {
+      form.elements.discount_value.value = '';
+    }
+  };
   form.onsubmit = async (event) => {
     event.preventDefault(); const button = form.querySelector('[type="submit"]'); button.disabled = true;
     try {
       await api('owner/voucher', {method:'POST', body:Object.fromEntries(new FormData(form))});
-      form.reset(); form.elements.discount_type.onchange(); $('#ownerVoucherMessage').textContent = 'Đã tạo voucher chỉ áp dụng cho cụm sân của bạn.'; await loadVouchers();
-    } catch (error) { $('#ownerVoucherMessage').textContent = error.message; }
+      form.reset(); form.elements.discount_type.onchange(); setVoucherMessage('Đã tạo voucher chỉ áp dụng cho cụm sân của bạn.'); await loadVouchers();
+    } catch (error) { setVoucherMessage(error.message, true); }
     finally { button.disabled = false; }
   };
   $('#ownerVoucherRows').onclick = async (event) => {
     const button = event.target.closest('[data-owner-voucher]'); if (!button) return; button.disabled = true;
     try { await api('owner/voucher-toggle', {method:'POST', body:{id:Number(button.dataset.ownerVoucher),active:button.dataset.enable === '1'}}); await loadVouchers(); }
-    catch (error) { $('#ownerVoucherMessage').textContent = error.message; button.disabled = false; }
+    catch (error) { setVoucherMessage(error.message, true); button.disabled = false; }
   };
   document.addEventListener('ownerready', () => { if (!$('#owner-vouchers').closest('section').hidden) loadVouchers(); });
 })();

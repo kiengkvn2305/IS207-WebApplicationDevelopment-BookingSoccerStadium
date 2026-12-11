@@ -1,6 +1,13 @@
 (async () => {
-  const { $, esc, money, pad, dmy, api, flash } = App;
-  await App.init();
+  const { $, esc, money, pad, dmy, dmyTime, api, flash } = App;
+  const user = await App.init();
+  if (!user || user.role !== 'admin') {
+    location.replace('login');
+    return;
+  }
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) location.reload();
+  });
   App.setupSectionNav('.dashboard-nav');
   document.dispatchEvent(new Event('adminready'));
   const ROLE = { customer: 'Người đặt', owner: 'Chủ sân', admin: 'Admin' };
@@ -53,7 +60,7 @@
     $('#logRows').innerHTML = d.logs
       .map(
         (l) =>
-          `<tr><td>${esc(l.created_at)}</td><td>${esc(l.email || '—')}</td><td>${esc(l.action)}</td><td>${esc(l.detail)}</td><td>${esc(l.ip)}</td></tr>`
+          `<tr><td>${esc(dmyTime(l.created_at))}</td><td>${esc(l.email || '—')}</td><td>${esc(l.action)}</td><td>${esc(l.detail)}</td><td>${esc(l.ip)}</td></tr>`
       )
       .join('');
     $('#reviewRows').innerHTML =
@@ -71,7 +78,7 @@
       <td><b>${esc(v.code)}</b></td>
       <td>${v.discount_type === 'percent' ? `${+v.discount_value}%` : money(v.discount_value)}</td>
       <td>${money(v.min_total)}</td>
-      <td>${esc(v.starts_at)} – ${esc(v.ends_at)}</td>
+      <td>${esc(dmyTime(v.starts_at))} – ${esc(dmyTime(v.ends_at))}</td>
       <td>${+v.usage_count}${v.usage_limit === null ? ' / không giới hạn' : ` / ${+v.usage_limit}`}</td>
       <td><span class="tag ${+v.active ? 'paid' : 'cancelled'}">${+v.active ? 'Đang bật' : 'Đã tắt'}</span></td>
       <td><button class="btn ghost sm" data-voucher-active="${+v.active ? 0 : 1}" data-id="${+v.id}">${+v.active ? 'Tắt mã' : 'Bật mã'}</button></td>

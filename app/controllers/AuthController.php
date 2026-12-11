@@ -48,7 +48,7 @@ class AuthController extends Controller
             Audit::log('login', '', (int)$u['id']);
         });
         Auth::login((int)$u['id']);
-        Http::json(['redirect' => Auth::home($u['role'])]);
+        Http::json(['redirect' => Auth::home($u['role']), 'role' => $u['role']]);
     }
     public function register(): void
     {

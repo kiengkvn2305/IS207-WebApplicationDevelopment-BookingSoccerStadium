@@ -53,10 +53,12 @@ const NotificationCenter = (() => {
           .map((item) => {
             const isRead = Boolean(item.read_at);
             const id = Number(item.id);
-            const createdAt = new Date(String(item.created_at).replace(' ', 'T') + '+07:00');
-            const dateText = Number.isNaN(createdAt.getTime())
-              ? item.created_at
-              : createdAt.toLocaleString('vi-VN');
+            const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(
+              String(item.created_at || '').trim()
+            );
+            const dateText = match
+              ? `${match[3]}/${match[2]}/${match[1]}${match[4] ? ` ${match[4]}` : ''}`
+              : item.created_at;
 
             return `
           <article role="listitem" class="notification-item ${isRead ? '' : 'unread'}">

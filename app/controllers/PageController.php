@@ -16,7 +16,10 @@ class PageController extends Controller
             }
         }
         header('Content-Type: text/html; charset=utf-8');
-        header('Cache-Control: no-store');
+        header('Cache-Control: no-store, no-cache, must-revalidate, private');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        header('Vary: Cookie');
         readfile(__DIR__ . '/../views/' . $file . '.html');
         exit;
     }

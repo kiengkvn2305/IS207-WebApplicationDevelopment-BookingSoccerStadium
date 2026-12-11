@@ -13,6 +13,8 @@ class Auth
         header('X-Frame-Options: DENY');
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: same-origin');
+        header('Cross-Origin-Opener-Policy: same-origin');
+        header('Permissions-Policy: geolocation=(self), camera=(self), microphone=()');
         header("Content-Security-Policy: default-src 'self'; img-src 'self' https://img.vietqr.io data:; "
              . "style-src 'self' 'unsafe-inline'; font-src 'self'; "
              . "script-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; form-action 'self'");
@@ -35,7 +37,12 @@ class Auth
         return ['admin' => 'admin', 'owner' => 'chu-san', 'customer' => 'dat-san'][$role];
     }
 
-    // Luôn đọc lại DB: khóa tài khoản / đổi quyền có hiệu lực ngay
+    private static function uaHash(): string
+    {
+        return hash('sha256', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    }
+
+    // Luôn đọc lại DB: khóa tài khoản / đổi quyền / hết hạn phiên có hiệu lực ngay
     public static function user(): ?array
     {
         if (self::$cache !== false) {
@@ -44,17 +51,33 @@ class Auth
         if (empty($_SESSION['uid'])) {
             return self::$cache = null;
         }
+        if (isset($_SESSION['ua_hash']) && !hash_equals((string)$_SESSION['ua_hash'], self::uaHash())) {
+            $_SESSION = [];
+            return self::$cache = null;
+        }
         $u = User::find((int)$_SESSION['uid']);
         if (!$u || $u['status'] !== 'active') {
             $_SESSION = [];
             return self::$cache = null;
         }
+        $idleLimit = $u['role'] === 'admin' ? 1800 : 7200; // 30 phút cho admin, 2 giờ cho chủ sân/khách
+        $now = time();
+        if (isset($_SESSION['last_seen']) && ($now - (int)$_SESSION['last_seen']) > $idleLimit) {
+            $_SESSION = [];
+            return self::$cache = null;
+        }
+        $_SESSION['last_seen'] = $now;
         return self::$cache = $u;
     }
     public static function login(int $id): void
     {
         session_regenerate_id(true);
-        $_SESSION = ['uid' => $id, 'csrf' => bin2hex(random_bytes(32))];
+        $_SESSION = [
+            'uid' => $id,
+            'csrf' => bin2hex(random_bytes(32)),
+            'ua_hash' => self::uaHash(),
+            'last_seen' => time(),
+        ];
         self::$cache = false;
     }
     public static function logout(): void

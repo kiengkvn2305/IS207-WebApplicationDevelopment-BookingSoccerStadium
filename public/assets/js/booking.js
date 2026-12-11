@@ -2,11 +2,18 @@
    Bố cục file: 1) Hằng số & trạng thái  2) Chọn ngày  3) Cụm sân & khung giờ
                 4) Thanh chọn  5) Đặt sân  6) Thanh toán QR  7) Lịch của tôi  8) Hủy 2 bước */
 (async () => {
-  const { $, esc, money, pad, dmy, api, flash } = App;
+  const { $, esc, money, pad, dmy, dmyTime, api, flash } = App;
   const user = await App.init();
   $('#accountMenu').hidden = !user;
   $('#loginNavBtn').hidden = !!user;
   $('#historyBtn').hidden = !user || user.role !== 'customer';
+  if (user && (user.role === 'owner' || user.role === 'admin')) {
+    const dashLink = document.createElement('a');
+    dashLink.className = 'btn ghost light';
+    dashLink.href = user.role === 'owner' ? 'chu-san' : 'admin';
+    dashLink.textContent = user.role === 'owner' ? 'Trang chủ sân' : 'Trang quản trị';
+    $('.who')?.insertBefore(dashLink, $('#accountMenu'));
+  }
   $('#openBook').textContent = user ? 'Đặt sân' : 'Đăng nhập để đặt';
   App.setupProfile(user);
   App.setupAccountMenu();
@@ -486,7 +493,7 @@
               (
                 review
               ) => `<article class="review-card"><header><b>${esc(review.name)}</b><span>${'★'.repeat(Number(review.rating))}${'☆'.repeat(5 - Number(review.rating))}</span></header>
-          <p>${esc(review.comment)}</p><small>${esc(String(review.created_at).slice(0, 10))}</small></article>`
+          <p>${esc(review.comment)}</p><small>${esc(dmy(review.created_at))}</small></article>`
             )
             .join('')
         : '<p class="empty">Chưa có bình luận nào cho cụm sân này.</p>';
@@ -852,6 +859,10 @@
       goToLogin({ kind: 'booking' });
       return;
     }
+    if (user.role !== 'customer') {
+      flash('Chỉ tài khoản khách hàng mới có thể đặt sân.', 'err');
+      return;
+    }
     $('#summary').textContent = sel.contiguous
       ? `${sel.p.name}, ${dmy(state.date)}, ${pad(sel.hours[0])}–${pad(sel.hours.at(-1) + 1)} – ${money(sel.total)}`
       : `${sel.p.name}, ${dmy(state.date)}, ${sel.hours.map(pad).join(', ')} – ${money(sel.total)}`;
@@ -961,12 +972,18 @@
       `Ngân hàng: <b>${esc(p.bank)}</b><br>Số tài khoản: <b>${esc(p.account_no)}</b><br>` +
       `Chủ tài khoản: <b>${esc(p.account_name)}</b><br>Số tiền: <b>${money(p.amount)}</b><br>Nội dung: <b>${esc(p.content)}</b>`;
     $('#autoPayWarning').hidden = !!p.sepay_secret_configured;
+    const isConfirmed = !cancellationFee && Boolean(p.is_confirmed);
     const instruction = $('#payInstructionText').parentElement;
-    instruction.hidden = cancellationFee;
+    instruction.hidden = cancellationFee || isConfirmed;
     if (cancellationFee) {
       $('#autoPayWarning').textContent = p.sepay_secret_configured
-        ? 'Chuyển đúng số tiền và nội dung để hệ thống tự xác nhận. Lịch chỉ được hủy và trả lại khung giờ sau khi nhận được thanh toán.'
+        ? 'Chuyển đúng số tiền và nội dung để hệ thống tự xác nhận ngay khi tài khoản nhận tiền. Lịch sẽ tự hủy và trả lại khung giờ.'
         : 'Chuyển đúng số tiền và nội dung, sau đó liên hệ chủ sân để đối chiếu giao dịch. Lịch chỉ được hủy sau khi chủ sân xác nhận đã nhận phí.';
+      $('#autoPayWarning').hidden = false;
+    } else if (isConfirmed) {
+      $('#autoPayWarning').textContent = p.sepay_secret_configured
+        ? 'Chuyển đúng số tiền và nội dung bên trên. Ngay khi tài khoản nhận được tiền, hệ thống sẽ tự động xác nhận thanh toán thành công và gửi thông báo ngay lập tức.'
+        : 'Chuyển đúng số tiền và nội dung, hoặc thanh toán trực tiếp tại sân. (Máy chủ chưa bật webhook SePay nên cần chủ sân xác nhận thủ công.)';
       $('#autoPayWarning').hidden = false;
     } else {
       const holdMinutes = Math.max(1, Math.ceil(p.seconds_left / 60));
@@ -992,14 +1009,15 @@
         else if (cancellationFee && status === 'cancelled')
           endPay('Đã nhận phí hủy. Lịch đã hủy và khung giờ được mở lại.');
         else if (!cancellationFee && status === 'paid')
-          endPay('Đã nhận được thanh toán. Đơn đặt sân được xác nhận!');
+          endPay('Thanh toán thành công! Tài khoản đã nhận đủ tiền và đơn đặt sân đã được xác nhận.');
         else if (cancellationFee && status !== 'cancel_fee_pending')
           endPay('Lịch không còn chờ thanh toán phí hủy.');
-        else if (!cancellationFee && status !== 'pending') endPay('Đơn không còn hiệu lực.');
+        else if (!cancellationFee && !['pending', 'confirmed'].includes(status))
+          endPay('Đơn không còn hiệu lực.');
       } catch (e) {
         /* lỗi mạng tạm thời: thử lại lần sau */
       }
-    }, 5000);
+    }, 3000);
     $('#payDlg').showModal();
   }
   function endPay(msg) {
@@ -1037,11 +1055,7 @@
     cancelled: ['cancelled'],
     expired: ['expired'],
   };
-  const dateTime = (value) => {
-    if (!value) return '';
-    const [date, time = ''] = String(value).split(' ');
-    return `${dmy(date)}${time ? ` · ${time.slice(0, 5)}` : ''}`;
-  };
+  const dateTime = (value) => dmyTime(value);
   function renderBookingStats() {
     const counts = Object.fromEntries(
       Object.entries(groupedStatuses).map(([group, statuses]) => [
@@ -1175,14 +1189,14 @@
     );
     const actions = row.querySelector('.booking-card-actions');
     if (['confirmed','paid'].includes(b.status)) actions.appendChild(button('Mã QR check-in', () => showCheckinPass(b.id)));
-    if (b.checked_in_at) row.querySelector('.booking-status-note').insertAdjacentHTML('beforeend', `<span>Đã checkin: ${esc(b.checked_in_at)}</span>`);
-    if (b.status === 'pending')
+    if (b.checked_in_at) row.querySelector('.booking-status-note').insertAdjacentHTML('beforeend', `<span>Đã checkin: ${esc(dmyTime(b.checked_in_at))}</span>`);
+    if (['pending', 'confirmed'].includes(b.status) && Number(b.total) > 0)
       actions.appendChild(
-        button('Thanh toán', async () => {
+        button(b.status === 'confirmed' ? 'Thanh toán QR' : 'Thanh toán', async () => {
           try {
             showPay((await api('pay?id=' + b.id)).pay);
           } catch (e) {
-            alert(e.message);
+            flash(e.message, 'err');
             loadMine();
           }
         })
@@ -1643,5 +1657,5 @@
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(pendingDate || '') && pendingDate >= $('#bookingDate').min && pendingDate <= $('#bookingDate').max ? pendingDate : ymd(new Date());
   selectDate(initialDate).then(restorePendingLoginIntent);
   showCustomerView(new URLSearchParams(location.search).get('show') || 'search', false);
-  if (user) loadMine();
+  if (user?.role === 'customer') loadMine();
 })().catch((error) => App.flash(error.message || 'Không thể tải trang đặt sân.', 'err'));
