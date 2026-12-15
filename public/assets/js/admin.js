@@ -13,6 +13,34 @@
   const ROLE = { customer: 'Người đặt', owner: 'Chủ sân', admin: 'Admin' };
   const ST = { active: 'Hoạt động', pending: 'Chờ duyệt', locked: 'Đã khóa' };
   const TAG = { active: 'paid', pending: 'pending', locked: 'cancelled' };
+  const ACTION_VI = {
+    login: 'Đăng nhập',
+    logout: 'Đăng xuất',
+    register: 'Đăng ký tài khoản',
+    book: 'Khách đặt sân',
+    cancel: 'Khách hủy đơn',
+    owner_checkin: 'Chủ sân xác nhận check-in',
+    owner_confirm_paid: 'Chủ sân xác nhận thu tiền',
+    owner_confirm_cancel_fee: 'Chủ sân xác nhận phí hủy',
+    owner_refund_done: 'Chủ sân xác nhận hoàn tiền',
+    owner_cancel_booking: 'Chủ sân hủy lịch',
+    owner_block_slots: 'Chủ sân khóa khung giờ',
+    owner_voucher_create: 'Chủ sân tạo voucher',
+    owner_voucher_toggle: 'Chủ sân bật/tắt voucher',
+    owner_pitch_add: 'Chủ sân thêm sân mới',
+    owner_pitch_edit: 'Chủ sân sửa thông tin sân',
+    owner_bank_update: 'Chủ sân cập nhật ngân hàng',
+    admin_voucher_create: 'Admin tạo voucher',
+    admin_voucher_toggle: 'Admin bật/tắt voucher',
+    admin_user_approve: 'Admin duyệt tài khoản',
+    admin_user_lock: 'Admin khóa tài khoản',
+    admin_user_unlock: 'Admin mở khóa tài khoản',
+    admin_pitch_lock: 'Admin khóa sân',
+    admin_pitch_unlock: 'Admin mở khóa sân',
+    admin_review_hide: 'Admin ẩn đánh giá',
+    admin_review_show: 'Admin hiện đánh giá',
+    profile_update: 'Cập nhật hồ sơ',
+  };
   function filterAccounts() {
     const query = $('#accountSearch').value.trim().toLocaleLowerCase('vi');
     document.querySelectorAll('#userRows tr').forEach((row) => {
@@ -20,6 +48,13 @@
     });
   }
   $('#accountSearch').addEventListener('input', filterAccounts);
+  function filterLogs() {
+    const query = ($('#logSearch')?.value || '').trim().toLocaleLowerCase('vi');
+    document.querySelectorAll('#logRows tr').forEach((row) => {
+      row.hidden = !row.textContent.toLocaleLowerCase('vi').includes(query);
+    });
+  }
+  $('#logSearch')?.addEventListener('input', filterLogs);
 
   async function load() {
     const d = await api('admin/overview'),
@@ -32,6 +67,17 @@
     ]
       .map(([n, l]) => `<div><b>${esc(n)}</b>${l}</div>`)
       .join('');
+    const quick = $('#adminQuickAlerts');
+    if (quick) {
+      const pendingOwners = Number(s.pending_owners || 0);
+      quick.hidden = pendingOwners <= 0;
+      quick.innerHTML = pendingOwners > 0
+        ? `<div class="admin-alert-card"><div><strong>Có ${pendingOwners} chủ sân mới đang chờ duyệt</strong><p class="hint">Kiểm tra thông tin cụm sân và phê duyệt để chủ sân có thể mở nhận đặt.</p></div><button type="button" class="btn sm" id="goPendingOwners">Xem &amp; duyệt ngay</button></div>`
+        : '';
+      $('#goPendingOwners')?.addEventListener('click', () => {
+        document.querySelector('.dashboard-nav a[href="#accounts"]')?.click();
+      });
+    }
     $('#userRows').innerHTML = d.users
       .map((u) => {
         let act = '';
@@ -60,14 +106,15 @@
     $('#logRows').innerHTML = d.logs
       .map(
         (l) =>
-          `<tr><td>${esc(dmyTime(l.created_at))}</td><td>${esc(l.email || '—')}</td><td>${esc(l.action)}</td><td>${esc(l.detail)}</td><td>${esc(l.ip)}</td></tr>`
+          `<tr><td>${esc(dmyTime(l.created_at))}</td><td>${esc(l.email || '—')}</td><td title="${esc(l.action)}">${esc(ACTION_VI[l.action] || l.action)}</td><td>${esc(l.detail)}</td><td>${esc(l.ip)}</td></tr>`
       )
       .join('');
+    filterLogs();
     $('#reviewRows').innerHTML =
       d.reviews
         .map(
           (r) => `<tr><td>${esc(r.venue_name)}</td><td>${esc(r.customer_name)}</td>
-      <td>${'★'.repeat(Number(r.rating))}${'☆'.repeat(5 - Number(r.rating))}</td><td>${esc(r.comment)}</td>
+      <td>${App.stars(r.rating)}</td><td>${esc(r.comment)}</td>
       <td>${+r.visible ? 'Đang hiển thị' : 'Đã ẩn'}</td><td><button class="btn ghost sm" data-review-act="${+r.visible ? 'hide' : 'show'}" data-id="${+r.id}">${+r.visible ? 'Ẩn' : 'Hiện lại'}</button></td></tr>`
         )
         .join('') || '<tr><td colspan="6" class="empty">Chưa có đánh giá.</td></tr>';

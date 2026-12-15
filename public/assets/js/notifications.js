@@ -8,7 +8,7 @@ const NotificationCenter = (() => {
     center.innerHTML = `
       <button type="button" class="btn ghost light notification-toggle"
           aria-expanded="false" aria-controls="notificationPanel">
-        Thông báo <span class="notification-count" hidden></span>
+        ${App.icon('bell', 16)}<span>Thông báo</span> <span class="notification-count" hidden></span>
       </button>
       <section id="notificationPanel" class="notification-panel" aria-label="Thông báo" hidden>
         <div class="notification-heading">
@@ -17,7 +17,7 @@ const NotificationCenter = (() => {
         </div>
         <p class="notification-error error" role="alert" hidden></p>
         <div class="notification-list" role="list" aria-label="Danh sách thông báo">
-          <p class="hint">Đang tải thông báo...</p>
+          ${App.skeletonRows(2)}
         </div>
         <p class="notification-help">Tick để đánh dấu đã đọc. Bỏ tick để chuyển về chưa đọc.</p>
       </section>`;
