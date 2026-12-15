@@ -22,6 +22,9 @@
   let collection = null;
   let loading = false;
   let scheduleRequest = 0;
+  let initialTabApplied = false;
+  let ownerOrderFilter = 'all';
+  let ownerBookings = [];
   const selectedBlockHours = new Set();
   let selectionScope = '';
   App.setupSectionNav('.dashboard-nav');
@@ -36,7 +39,8 @@
     const matchAlerts = d.match_alerts || [];
     const alertNav = document.querySelector('.dashboard-nav a[href="#owner-alerts"]');
     if (alertNav) {
-      alertNav.textContent = matchAlerts.length
+      const alertLabel = alertNav.querySelector('span') || alertNav;
+      alertLabel.textContent = matchAlerts.length
         ? `Cảnh báo kèo (${matchAlerts.length})`
         : 'Cảnh báo kèo';
     }
@@ -108,6 +112,12 @@
       amenitiesFilled = true;
     }
     $('#noBank').hidden = !!p.account_no;
+    if (!initialTabApplied) {
+      initialTabApplied = true;
+      if (!location.hash && p.account_no) {
+        document.querySelector('.dashboard-nav a[href="#owner-orders"]')?.click();
+      }
+    }
     $('#pitchRows').innerHTML = d.pitches
       .map(
         (
@@ -127,8 +137,24 @@
     schedulePitch.disabled = !d.pitches.length;
     if (d.pitches.some((x) => String(x.id) === selectedPitch)) schedulePitch.value = selectedPitch;
     await loadSchedule();
+    ownerBookings = d.bookings || [];
+    renderOwnerBookings();
+  }
+
+  function renderOwnerBookings() {
+    const query = ($('#ownerOrderSearch')?.value || '').trim().toLocaleLowerCase('vi');
+    const filtered = ownerBookings.filter((b) => {
+      if (ownerOrderFilter === 'need_checkin' && !(!b.checked_in_at && b.status === 'confirmed')) return false;
+      if (ownerOrderFilter === 'need_payment' && !(b.checked_in_at && (b.status === 'confirmed' || (b.status === 'pending' && +b.live)))) return false;
+      if (ownerOrderFilter === 'need_refund' && b.refund_status !== 'pending') return false;
+      if (ownerOrderFilter === 'paid' && b.status !== 'paid') return false;
+      if (ownerOrderFilter === 'cancelled' && !['cancelled', 'expired'].includes(b.status)) return false;
+      if (!query) return true;
+      const hay = `${b.code} ${b.cname} ${b.cphone} ${b.pitch}`.toLocaleLowerCase('vi');
+      return hay.includes(query);
+    });
     $('#bookingRows').innerHTML =
-      d.bookings
+      filtered
         .map((b) => {
           const act = [];
           if (b.checked_in_at && (b.status === 'confirmed' || (b.status === 'pending' && +b.live)))
@@ -164,8 +190,18 @@
           ${b.status === 'cancel_fee_pending' ? `<br><small>Phí hủy: ${money(b.cancellation_fee)}</small>` : ''}</td>
         <td><span class="tag ${esc(b.status)}">${esc(b.status_text)}</span>${b.checked_in_at ? `<p>Đã checkin: ${esc(dmyTime(b.checked_in_at))}</p>` : ''}${rf}</td><td>${act.join(' ')}</td></tr>`;
         })
-        .join('') || '<tr><td colspan="7" class="empty">Chưa có đơn nào.</td></tr>';
+        .join('') || `<tr><td colspan="7" class="empty">${ownerBookings.length ? 'Không có đơn phù hợp với bộ lọc.' : 'Chưa có đơn nào.'}</td></tr>`;
   }
+  $('#ownerOrderSearch')?.addEventListener('input', renderOwnerBookings);
+  document.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-owner-order-filter]');
+    if (!chip) return;
+    ownerOrderFilter = chip.dataset.ownerOrderFilter;
+    document.querySelectorAll('[data-owner-order-filter]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.ownerOrderFilter === ownerOrderFilter));
+    });
+    renderOwnerBookings();
+  });
 
   async function loadSchedule() {
     const request = ++scheduleRequest;

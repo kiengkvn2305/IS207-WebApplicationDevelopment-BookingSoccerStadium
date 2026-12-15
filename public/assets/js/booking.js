@@ -2,7 +2,7 @@
    Bố cục file: 1) Hằng số & trạng thái  2) Chọn ngày  3) Cụm sân & khung giờ
                 4) Thanh chọn  5) Đặt sân  6) Thanh toán QR  7) Lịch của tôi  8) Hủy 2 bước */
 (async () => {
-  const { $, esc, money, pad, dmy, dmyTime, api, flash } = App;
+  const { $, esc, money, pad, dmy, dmyTime, icon, stars, skeletonCards, skeletonRows, api, flash } = App;
   const user = await App.init();
   $('#accountMenu').hidden = !user;
   $('#loginNavBtn').hidden = !!user;
@@ -35,8 +35,15 @@
   function openMatches(guest = false) {
     showCustomerView(guest === true ? 'players' : 'matches');
   }
-  $('#matchesNavBtn').onclick = openMatches;
+  if ($('#matchesNavBtn')) $('#matchesNavBtn').onclick = openMatches;
   $('#heroMatches').onclick = openMatches;
+  document.querySelector('.brand')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    state.venueId = null;
+    clearSelection();
+    showCustomerView('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   $('#backFromMatches').onclick = () => {
     showCustomerView('search');
   };
@@ -180,6 +187,16 @@
       const input = $('#' + id);
       if (input && typeof value === 'string') input.value = value;
     });
+    const hasAdv = Boolean(
+      $('#areaSearch')?.value.trim() ||
+        $('#minPriceFilter')?.value !== '' ||
+        $('#maxPriceFilter')?.value !== ''
+    );
+    if (hasAdv && $('#advancedFilters')) {
+      $('#advancedFilters').hidden = false;
+      $('#toggleAdvancedFilters')?.setAttribute('aria-expanded', 'true');
+    }
+    updateAdvancedFilterBadge();
     const venue = state.venues.find((item) => Number(item.id) === Number(booking.venueId));
     const pitch = venue?.pitches.find((item) => Number(item.id) === Number(booking.pitchId));
     const hours = Array.isArray(booking.hours)
@@ -274,7 +291,9 @@
   async function loadSlots() {
     const request = ++slotsRequest;
     const date = state.date;
-    $('#pitches').setAttribute('aria-busy', 'true');
+    const box = $('#pitches');
+    box.setAttribute('aria-busy', 'true');
+    box.innerHTML = state.venueId === null ? skeletonCards(3) : skeletonRows(2);
     try {
       const data = await api('slots?date=' + date);
       if (request !== slotsRequest) return;
@@ -287,14 +306,15 @@
       clearSelection();
       $('#availabilitySummary').textContent =
         'Không thể tải lịch sân. Hãy chọn lại ngày để thử lại.';
-      $('#pitches').innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
     } finally {
-      if (request === slotsRequest) $('#pitches').setAttribute('aria-busy', 'false');
+      if (request === slotsRequest) box.setAttribute('aria-busy', 'false');
     }
   }
 
   async function loadTopRated() {
     const box = $('#topRatedVenues');
+    box.innerHTML = skeletonCards(3);
     try {
       const { venues } = await api('top-rated');
       box.innerHTML = venues.length
@@ -302,7 +322,7 @@
             .map(
               (v) => `<article class="top-rated-card">
         ${v.images.length ? `<img src="${esc(v.images[0].url)}" alt="Ảnh ${esc(v.name)}" loading="lazy">` : ''}
-        <div><h3>${esc(v.name)}</h3><p class="top-rated-score">${'★'.repeat(Math.round(v.rating_average))}${'☆'.repeat(5 - Math.round(v.rating_average))}
+        <div><h3>${esc(v.name)}</h3><p class="top-rated-score">${stars(v.rating_average)}
           <b>${esc(v.rating_average)} / 5</b> · ${v.rating_count} lượt</p>
           <p>${esc(v.address || 'Chưa cập nhật địa chỉ')}</p><small>${esc(v.pitch_types || '')}</small>
           ${v.amenities.length ? `<p class="hint">${v.amenities.map(esc).join(' · ')}</p>` : ''}
@@ -327,7 +347,52 @@
     return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  function updateAdvancedFilterBadge() {
+    const badge = $('#advancedFilterCount');
+    if (!badge) return;
+    let count = 0;
+    if ($('#areaSearch')?.value.trim()) count++;
+    if ($('#minPriceFilter')?.value !== '') count++;
+    if ($('#maxPriceFilter')?.value !== '') count++;
+    if (state.currentLocation) count++;
+    badge.hidden = count === 0;
+    badge.textContent = count > 0 ? String(count) : '';
+  }
+
+  function renderActiveFilterChips() {
+    const host = $('#activeFilterChips');
+    const clearBtn = $('#clearVenueFilters');
+    if (!host) return;
+    const chips = [];
+    const pitchQ = $('#pitchSearch').value.trim();
+    if (pitchQ) chips.push(['pitchSearch', `Tìm: ${pitchQ}`]);
+    const typeQ = $('#typeFilter').value;
+    if (typeQ) chips.push(['typeFilter', typeQ]);
+    const hourQ = $('#hourFilter').value;
+    if (hourQ !== '') chips.push(['hourFilter', `Khung ${pad(Number(hourQ))}–${pad(Number(hourQ) + 1)}`]);
+    const sortQ = $('#venueSort').value;
+    if (sortQ !== 'default') chips.push(['venueSort', sortQ === 'price' ? 'Giá tăng dần' : 'Đánh giá cao nhất']);
+    const areaQ = $('#areaSearch').value.trim();
+    if (areaQ) chips.push(['areaSearch', `Khu vực: ${areaQ}`]);
+    const minP = $('#minPriceFilter').value;
+    if (minP !== '') chips.push(['minPriceFilter', `Từ ${money(minP)}`]);
+    const maxP = $('#maxPriceFilter').value;
+    if (maxP !== '') chips.push(['maxPriceFilter', `Đến ${money(maxP)}`]);
+    if (state.currentLocation) chips.push(['location', `Trong ${$('#distanceFilter').value} km`]);
+
+    host.hidden = chips.length === 0;
+    host.innerHTML = chips
+      .map(
+        ([key, label]) =>
+          `<button type="button" class="filter-chip" data-clear-filter="${esc(key)}"><span>${esc(label)}</span>${icon('x', 13)}</button>`
+      )
+      .join('');
+    if (clearBtn) clearBtn.disabled = chips.length === 0;
+  }
+
   function renderVenues() {
+    updateAdvancedFilterBadge();
+    renderActiveFilterChips();
     const box = $('#pitches');
     box.innerHTML = '';
     $('#h-slot').textContent = state.venueId === null ? 'Chọn cụm sân' : 'Chọn sân và giờ đá';
@@ -393,7 +458,11 @@
         : `${dmy(state.date)} · ${availableCount} cụm sân còn giờ ${pad(Number(hourFilter))}–${pad(Number(hourFilter) + 1)}.`;
     if (state.venueId === null) {
       if (!venues.length) {
-        box.innerHTML = '<p class="empty">Không tìm thấy cụm sân phù hợp với bộ lọc.</p>';
+        if (state.date === ymd(new Date())) {
+          box.innerHTML = `<div class="empty empty-with-action"><p>Hôm nay không còn cụm sân phù hợp hoặc các khung giờ đều đã qua/được đặt.</p><button type="button" class="btn ghost sm" data-jump-tomorrow="1"><span>Xem lịch ngày mai</span>${icon('arrow-right', 15)}</button></div>`;
+        } else {
+          box.innerHTML = '<p class="empty">Không tìm thấy cụm sân phù hợp với bộ lọc.</p>';
+        }
         return;
       }
       venues.forEach((v) => {
@@ -413,10 +482,10 @@
         const open = make(
           'button',
           'venue-card-open',
-          `<span class="venue-card-title">${esc(v.name)}</span><span class="venue-card-address">${v.address ? `📍 ${esc(v.address)}` : 'Chưa cập nhật địa chỉ'}${v.distance === null ? '' : ` · ${v.distance.toFixed(1)} km`}</span>` +
-            `<span class="venue-card-rating">${v.rating_count ? `★ ${esc(v.rating_average)} · ${v.rating_count} đánh giá` : 'Chưa có đánh giá'}</span>` +
+          `<span class="venue-card-title">${esc(v.name)}</span><span class="venue-card-address">${v.address ? `${icon('map-pin', 14)}<span>${esc(v.address)}</span>` : '<span>Chưa cập nhật địa chỉ</span>'}${v.distance === null ? '' : `<span> · ${v.distance.toFixed(1)} km</span>`}</span>` +
+            `<span class="venue-card-rating">${v.rating_count ? `${icon('star-filled', 14)}<span>${esc(v.rating_average)} · ${v.rating_count} đánh giá</span>` : '<span>Chưa có đánh giá</span>'}</span>` +
             `<span class="venue-card-price">Từ <b>${money(minimumPrice(v))}</b> / giờ · ${v.pitches.length} sân còn chỗ</span>` +
-            `<span class="venue-card-action">Xem sân và giờ còn trống →</span>`
+            `<span class="venue-card-action"><span>Xem sân và giờ còn trống</span>${icon('arrow-right', 15)}</span>`
         );
         open.type = 'button';
         open.onclick = () => {
@@ -436,7 +505,7 @@
       return;
     }
 
-    const back = make('button', 'btn ghost back-to-venues', '← Danh sách cụm sân');
+    const back = make('button', 'btn ghost back-to-venues', `${icon('arrow-left', 15)}<span>Danh sách cụm sân</span>`);
     back.type = 'button';
     back.onclick = () => {
       state.venueId = null;
@@ -458,7 +527,7 @@
         `<h3>${esc(venue.name)}</h3><p><b>Chủ sân:</b> ${esc(venue.owner_name)}</p>` +
           `<p><b>Địa chỉ:</b> ${esc(venue.address || 'Chưa cập nhật')}</p>` +
           `<p><b>Điện thoại:</b> <a href="tel:${encodeURIComponent(venue.owner_phone)}">${phone}</a></p>` +
-          `<p><b>Đánh giá:</b> ${venue.rating_count ? `★ ${esc(venue.rating_average)} / 5 · ${venue.rating_count} lượt` : 'Chưa có đánh giá'}</p>` +
+          `<p class="venue-detail-rating"><b>Đánh giá:</b> ${venue.rating_count ? `${icon('star-filled', 14)}<span>${esc(venue.rating_average)} / 5 · ${venue.rating_count} lượt</span>` : 'Chưa có đánh giá'}</p>` +
           (venue.amenities.length
             ? `<p><b>Tiện ích:</b> ${venue.amenities.map(esc).join(' · ')}</p>`
             : '<p><b>Tiện ích:</b> Chưa cập nhật</p>') +
@@ -472,15 +541,15 @@
             : '')
       )
     );
+    const section = make('section', 'venue');
+    venue.pitches.forEach((p) => section.appendChild(renderPitch(p)));
+    box.appendChild(section);
     const reviews = make('section', 'venue-reviews');
     reviews.dataset.ownerId = String(venue.id);
     reviews.innerHTML =
       '<h3 class="subheading">Đánh giá và bình luận</h3><p class="hint">Đang tải đánh giá...</p>';
     box.appendChild(reviews);
     loadVenueReviews(reviews, venue.id);
-    const section = make('section', 'venue');
-    venue.pitches.forEach((p) => section.appendChild(renderPitch(p)));
-    box.appendChild(section);
   }
 
   async function loadVenueReviews(container, ownerId) {
@@ -492,7 +561,7 @@
             .map(
               (
                 review
-              ) => `<article class="review-card"><header><b>${esc(review.name)}</b><span>${'★'.repeat(Number(review.rating))}${'☆'.repeat(5 - Number(review.rating))}</span></header>
+              ) => `<article class="review-card"><header><b>${esc(review.name)}</b>${stars(review.rating)}</header>
           <p>${esc(review.comment)}</p><small>${esc(dmy(review.created_at))}</small></article>`
             )
             .join('')
@@ -510,7 +579,7 @@
         form =
           '<p class="hint"><a href="login">Đăng nhập</a> để chấm sao và bình luận. Không cần đặt sân trước.</p>';
       }
-      container.innerHTML = `<h3 class="subheading">Đánh giá và bình luận ${data.count ? `· ★ ${esc(data.average)} (${data.count})` : ''}</h3>${form}<div class="review-list">${rows}</div>`;
+      container.innerHTML = `<h3 class="subheading">Đánh giá và bình luận ${data.count ? `· ${icon('star-filled', 15)} ${esc(data.average)} (${data.count})` : ''}</h3>${form}<div class="review-list">${rows}</div>`;
     } catch (error) {
       if (container.isConnected)
         container.innerHTML = `<h3 class="subheading">Đánh giá và bình luận</h3><p class="error">${esc(error.message)}</p>`;
@@ -751,6 +820,7 @@
 
   async function loadMatches() {
     const box = $('#matches');
+    if (!box.querySelector('.match-card')) box.innerHTML = skeletonRows(3);
     try {
       renderMatches(await api('matches'));
       if (pendingLoginIntent?.kind === 'match' && user?.role === 'customer') {
@@ -1085,6 +1155,9 @@
       );
     const fromDate = $('#bookingFromDate').value;
     const toDate = $('#bookingToDate').value;
+    if ($('#clearBookingDates')) {
+      $('#clearBookingDates').disabled = bookingFilter === 'all' && !fromDate && !toDate;
+    }
     if (fromDate && toDate && fromDate > toDate) {
       $('#myBookings').innerHTML = '<p class="error">Ngày bắt đầu không thể sau ngày kết thúc.</p>';
       return;
@@ -1119,6 +1192,7 @@
     $('#' + id).addEventListener('change', renderBookingList)
   );
   $('#clearBookingDates').onclick = () => {
+    bookingFilter = 'all';
     $('#bookingFromDate').value = '';
     $('#bookingToDate').value = '';
     renderBookingList();
@@ -1126,7 +1200,8 @@
   let stopCheckinSync = null;
   async function loadMine() {
     const box = $('#myBookings');
-    box.innerHTML = '<p class="history-loading" role="status">Đang tải lịch đặt...</p>';
+    box.setAttribute('aria-busy', 'true');
+    box.innerHTML = skeletonRows(3);
     try {
       const { bookings } = await api('my-bookings');
       myBookings = bookings;
@@ -1140,6 +1215,8 @@
       }
     } catch (e) {
       box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+    } finally {
+      box.setAttribute('aria-busy', 'false');
     }
   }
   function bookingRow(b) {
@@ -1613,14 +1690,47 @@
         $('#' + id).value = '';
       }
     );
+    $('#distanceFilter').value = '10';
     $('#venueSort').value = 'default';
     state.currentLocation = null;
     $('#locationStatus').textContent = 'Chưa bật lọc khoảng cách.';
+    updateAdvancedFilterBadge();
     if (rerender) {
       clearSelection();
       renderVenues();
     }
   }
+  $('#activeFilterChips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-clear-filter]');
+    if (!chip) return;
+    const key = chip.dataset.clearFilter;
+    if (key === 'location') {
+      state.currentLocation = null;
+      $('#distanceFilter').value = '10';
+      $('#locationStatus').textContent = 'Chưa bật lọc khoảng cách.';
+    } else if (key === 'venueSort') {
+      $('#venueSort').value = 'default';
+    } else if ($('#' + key)) {
+      $('#' + key).value = '';
+    }
+    clearSelection();
+    renderVenues();
+  });
+  $('#pitches').addEventListener('click', (e) => {
+    if (e.target.closest('[data-jump-tomorrow]')) {
+      const tmr = new Date();
+      tmr.setDate(tmr.getDate() + 1);
+      selectDate(ymd(tmr));
+    }
+  });
+  $('#toggleAdvancedFilters')?.addEventListener('click', () => {
+    const drawer = $('#advancedFilters');
+    const btn = $('#toggleAdvancedFilters');
+    if (!drawer || !btn) return;
+    const opening = drawer.hidden;
+    drawer.hidden = !opening;
+    btn.setAttribute('aria-expanded', String(opening));
+  });
   $('#clearVenueFilters')?.addEventListener('click', () => resetVenueFilters(true));
   $('#pitches').addEventListener('submit', async (e) => {
     const form = e.target.closest('.review-form');
@@ -1656,6 +1766,9 @@
   const pendingDate = pendingLoginIntent?.booking?.date;
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(pendingDate || '') && pendingDate >= $('#bookingDate').min && pendingDate <= $('#bookingDate').max ? pendingDate : ymd(new Date());
   selectDate(initialDate).then(restorePendingLoginIntent);
-  showCustomerView(new URLSearchParams(location.search).get('show') || 'search', false);
+  showCustomerView(
+    new URLSearchParams(location.search).get('show') || (pendingLoginIntent ? 'search' : 'home'),
+    false
+  );
   if (user?.role === 'customer') loadMine();
 })().catch((error) => App.flash(error.message || 'Không thể tải trang đặt sân.', 'err'));
