@@ -25,7 +25,17 @@ Có thể chạy PHP server từ thư mục dự án sau khi MySQL đã hoạt �
 
 Mở `http://127.0.0.1:8088/`. PHP server này chỉ dành cho phát triển.
 
-Xem [báo cáo rà soát và checklist demo](docs/PROJECT-REVIEW.md), [hướng dẫn kiểm thử độc lập](tests/README.md) và [nguồn/giấy phép hình ảnh](public/assets/ASSET-SOURCES.md).
+### Nạp dữ liệu demo đầy đủ (tùy chọn, dùng cho trình diễn)
+
+Sau khi đã import `database/schema.sql`, chạy lệnh sau để nạp sẵn bộ dữ liệu mẫu tính theo ngày hiện tại (3 cụm sân, 9 sân kèm ảnh, lịch sử đặt sân, đơn check-in QR hôm nay, doanh thu/KPI, voucher, đánh giá và kèo giao hữu):
+
+```powershell
+& C:/xampp/php/php.exe database/seed-demo.php --reset
+```
+
+> Lưu ý: cờ `--reset` sẽ thay thế toàn bộ dữ liệu hiện tại trong database đang cấu hình ở `.env`; chỉ dùng trên môi trường local/demo. Xem chi tiết tài khoản và thứ tự trình diễn tại [kịch bản và tài khoản demo](docs/DEMO-SCRIPT.md).
+
+Xem [báo cáo rà soát và checklist demo](docs/PROJECT-REVIEW.md), [kịch bản và tài khoản demo](docs/DEMO-SCRIPT.md), [hướng dẫn kiểm thử độc lập](tests/README.md) và [nguồn/giấy phép hình ảnh](public/assets/ASSET-SOURCES.md).
 
 Đợt bổ sung ngày 13/11/2026: đọc/chưa đọc thông báo, typography/background, xác nhận thanh toán tại sân, hủy đơn 0 đồng, khóa duyệt kèo đồng thời, schema hợp nhất và transaction bao gồm cả thông báo/nhật ký. Xem [kết quả kiểm tra nghiệp vụ/HTTP và phạm vi xác nhận](docs/SYSTEM-VERIFICATION.md), cùng [quy chuẩn code để review](docs/CODING-STANDARDS.md).
 
