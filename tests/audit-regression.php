@@ -1,6 +1,6 @@
 <?php
 
-// Bộ kiểm thử PHP/MariaDB độc lập cho các bản sửa lỗi sau đợt rà soát hệ thống.
+// Bộ kiểm thử PHP/MySQL độc lập cho các bản sửa lỗi sau đợt rà soát hệ thống.
 // Chỉ kết nối database kiểm thử riêng tại 127.0.0.1:3308 / sannha_test (không đụng .env hay DB thật).
 // Chạy: C:\xampp\php\php.exe tests/audit-regression.php
 if (PHP_SAPI !== 'cli') {

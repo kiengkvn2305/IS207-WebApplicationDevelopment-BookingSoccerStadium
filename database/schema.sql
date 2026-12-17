@@ -1,4 +1,4 @@
--- Sân Nhà — schema cài mới, đã kiểm tra trên MariaDB 10.4 (XAMPP).
+-- Booking Stadium — schema cài mới, chuẩn MySQL 8.0+ (InnoDB, utf8mb4).
 -- Nguồn cấu trúc duy nhất: bảng, khóa/index, routines và dữ liệu demo.
 -- Chỉ import vào database trống; không dùng file này để nâng cấp database có dữ liệu.
 -- Nhập file: mysql -u root -p < database/schema.sql
@@ -295,25 +295,28 @@ DELIMITER //
 
 CREATE PROCEDURE sannha_tx_begin()
 BEGIN
-  IF @@session.in_transaction <> 0 THEN
+  IF COALESCE(@sannha_tx_active, 0) <> 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A transaction is already active.';
   END IF;
   START TRANSACTION;
+  SET @sannha_tx_active = 1;
 END//
 
 CREATE PROCEDURE sannha_tx_commit()
 BEGIN
-  IF @@session.in_transaction = 0 THEN
+  IF COALESCE(@sannha_tx_active, 0) = 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No active transaction to commit.';
   END IF;
   COMMIT;
+  SET @sannha_tx_active = 0;
 END//
 
 CREATE PROCEDURE sannha_tx_rollback()
 BEGIN
-  IF @@session.in_transaction <> 0 THEN
+  IF COALESCE(@sannha_tx_active, 0) <> 0 THEN
     ROLLBACK;
   END IF;
+  SET @sannha_tx_active = 0;
 END//
 
 CREATE FUNCTION sannha_cancel_fee(total_amount INT UNSIGNED)

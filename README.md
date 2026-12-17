@@ -1,12 +1,12 @@
 # Booking Stadium — Hệ thống đặt sân bóng đá
 
 <p>
-  <strong>Ứng dụng đặt sân bóng đá trực tuyến xây dựng bằng PHP MVC, JavaScript thuần và MariaDB/MySQL — không phụ thuộc npm hay Composer để vận hành.</strong>
+  <strong>Ứng dụng đặt sân bóng đá trực tuyến xây dựng bằng PHP MVC, JavaScript thuần và MySQL — không phụ thuộc npm hay Composer để vận hành.</strong>
 </p>
 
 <p>
   <img src="https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP 8.2+" />
-  <img src="https://img.shields.io/badge/MariaDB-10.4-003545?style=flat-square&logo=mariadb&logoColor=white" alt="MariaDB 10.4" />
+  <img src="https://img.shields.io/badge/MySQL-8.0%2B-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL 8.0+" />
   <img src="https://img.shields.io/badge/Dependencies-Zero_(No_npm%2FComposer)-2ea44f?style=flat-square" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/Course-IS207_%C2%B7_UIT-1d4e89?style=flat-square" alt="IS207 UIT" />
 </p>
@@ -96,7 +96,7 @@ IS207-WebApplicationDevelopment-BookingSoccerStadium/
 ## Cài đặt & Chạy nhanh
 
 ### Yêu cầu môi trường
-- **XAMPP** gồm **MariaDB 10.4+** / MySQL và **PHP 8.2+** bật các extension: `pdo_mysql`, `mbstring`, `fileinfo`, `session`.
+- **MySQL 8.0+** (hoặc bộ MySQL đi kèm **XAMPP**) và **PHP 8.2+** bật các extension: `pdo_mysql`, `mbstring`, `fileinfo`, `session`.
 - Apache cần bật `mod_rewrite` và `AllowOverride` cho `.htaccess` (hoặc chạy trực tiếp bằng PHP built-in server khi phát triển).
 
 ### Các bước cài đặt
@@ -106,7 +106,7 @@ IS207-WebApplicationDevelopment-BookingSoccerStadium/
 
    | Biến | Mặc định | Mô tả |
    |---|---|---|
-   | `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | Địa chỉ và cổng MySQL/MariaDB |
+   | `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | Địa chỉ và cổng MySQL |
    | `DB_NAME` / `DB_USER` / `DB_PASS` | `san_bong` / `root` / *(trống)* | Tên database và tài khoản kết nối |
    | `APP_DEBUG` | `false` | Đặt `true` khi dev để xem chi tiết exception; giữ `false` khi public |
    | `SEPAY_WEBHOOK_SECRET` | *(trống)* | HMAC secret nếu tích hợp webhook SePay |
@@ -158,7 +158,7 @@ Lưu ý: Nếu chỉ import `database/schema.sql` (không chạy `seed-demo.php`
 
 ## Cơ sở dữ liệu, Bảo mật & Kiểm thử
 
-- **Quản lý Transaction & Concurrency:** [Database](app/core/Database.php) điều phối transaction gốc qua 3 stored procedure (`sannha_tx_begin`, `sannha_tx_commit`, `sannha_tx_rollback`), lồng scope bằng `SAVEPOINT`, và tính phí hủy 70% qua function `sannha_cancel_fee`. Khóa chính `(pitch_id, date, hour)` trên `booking_slots` cùng locking read (`FOR UPDATE`) ngăn đặt trùng giờ và nhận vượt suất kèo. *(Đã kiểm chứng trên MariaDB 10.4.32; chưa xác nhận MySQL 5.7/8.0.)*
+- **Quản lý Transaction & Concurrency:** [Database](app/core/Database.php) điều phối transaction gốc qua 3 stored procedure (`sannha_tx_begin`, `sannha_tx_commit`, `sannha_tx_rollback`), lồng scope bằng `SAVEPOINT`, và tính phí hủy 70% qua function `sannha_cancel_fee` theo chuẩn **MySQL 8.0+**. Khóa chính `(pitch_id, date, hour)` trên `booking_slots` cùng locking read (`FOR UPDATE`) ngăn đặt trùng giờ và nhận vượt suất kèo.
 - **Bảo vệ & Chống DoS:** [RateLimit](app/core/RateLimit.php) chặn flood ở tầng file (`429` + `Retry-After`) trước khi chạm DB/bcrypt; bảng `login_attempts` tách 3 ngưỡng độc lập (5 lần/cặp `email+ip`, 15 lần/IP, 20 lần/email) tránh khóa oan quản trị viên và tự dọn bản ghi > 24h; giới hạn payload JSON ≤ 64 KB (`413`), ảnh ≤ 8000×8000 px, tối đa 10 lịch đặt chưa thanh toán đang hoạt động mỗi khách, và `innodb_lock_wait_timeout = 10` (`503` khi tranh chấp khóa).
 - **Kiểm thử độc lập:** Thực hiện trên database test riêng theo [tests/README.md](tests/README.md). Báo cáo phạm vi kiểm thử, ranh giới transaction và kiểm thử gây lỗi xem tại [docs/SYSTEM-VERIFICATION.md](docs/SYSTEM-VERIFICATION.md).
 
@@ -170,7 +170,7 @@ Lưu ý: Nếu chỉ import `database/schema.sql` (không chạy `seed-demo.php`
 <summary>Nâng cấp database hiện hữu (đã có dữ liệu, không import lại schema.sql)</summary>
 
 1. Sao lưu database hiện tại trước khi nâng cấp.
-2. Chạy bản nâng cấp kế toán/giá sân của chủ sân ([upgrade_owner_accounting.sql](database/upgrade_owner_accounting.sql) — an toàn chạy lại trên MariaDB 10.4, không xóa đơn cũ):
+2. Chạy bản nâng cấp kế toán/giá sân của chủ sân ([upgrade_owner_accounting.sql](database/upgrade_owner_accounting.sql) — chuẩn MySQL 8.0+, an toàn chạy lại nhiều lần, không xóa đơn cũ):
 
    ```powershell
    & C:/xampp/php/php.exe database/upgrade-owner-accounting.php
@@ -202,7 +202,7 @@ Lưu ý: Nếu chỉ import `database/schema.sql` (không chạy `seed-demo.php`
 | [docs/PROJECT-REVIEW.md](docs/PROJECT-REVIEW.md) | Báo cáo rà soát kiến trúc, lỗi đã sửa & checklist demo |
 | [docs/SYSTEM-VERIFICATION.md](docs/SYSTEM-VERIFICATION.md) | Kết quả kiểm thử nghiệp vụ/HTTP, transaction & phạm vi xác nhận |
 | [docs/CODING-STANDARDS.md](docs/CODING-STANDARDS.md) | Quy chuẩn code PSR-12 / Prettier để review |
-| [tests/README.md](tests/README.md) | Hướng dẫn dựng MariaDB test riêng & chạy bộ test tự động |
+| [tests/README.md](tests/README.md) | Hướng dẫn dựng MySQL test riêng & chạy bộ test tự động |
 | [public/assets/ASSET-SOURCES.md](public/assets/ASSET-SOURCES.md) | Nguồn và giấy phép hình ảnh, font chữ |
 | [public/assets/js/vendor/README.md](public/assets/js/vendor/README.md) | Nguồn và giấy phép thư viện QR (`qrcode`, `jsQR`) |
 

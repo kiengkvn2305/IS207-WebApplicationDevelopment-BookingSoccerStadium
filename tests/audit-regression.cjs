@@ -560,6 +560,20 @@ function createMiniDom() {
     'Ngăn Git chuyển đổi ký tự xuống dòng làm hỏng ảnh WebP khi pull/push giữa Windows và Linux/macOS.'
   );
 
+  const sqlFiles = ['database/schema.sql', 'database/upgrade_operations.sql', 'database/upgrade_owner_accounting.sql'];
+  const nonMysqlSyntax = [];
+  for (const file of sqlFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    if (/@@session\.in_transaction|ADD COLUMN IF NOT EXISTS/i.test(content)) {
+      nonMysqlSyntax.push(file);
+    }
+  }
+  check(
+    nonMysqlSyntax.length === 0,
+    'Toàn bộ file SQL dùng cú pháp chuẩn MySQL 8.0+ (không phụ thuộc biến/cú pháp riêng của engine khác)',
+    'Loại bỏ @@session.in_transaction và ADD COLUMN IF NOT EXISTS; thay bằng @sannha_tx_active và information_schema + PREPARE/EXECUTE.'
+  );
+
   console.log(`\nTỔNG KẾT: ${passed}/${passed} kiểm tra hồi quy (JS/HTML/Seed/Contract) ĐẠT 100%.\n`);
 })().catch((err) => {
   console.error(err);

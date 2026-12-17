@@ -32,6 +32,9 @@ class Database
             self::$transactionDepth++;
             return true;
         }
+        if (!self::pdo()->inTransaction()) {
+            self::pdo()->exec('SET @sannha_tx_active = 0');
+        }
         self::callRoutine('sannha_tx_begin');
         if (!self::pdo()->inTransaction()) {
             throw new RuntimeException('The database did not start the requested transaction.');
@@ -93,6 +96,7 @@ class Database
             // A deadlock can make InnoDB roll back the entire transaction itself.
             if (!self::pdo()->inTransaction()) {
                 self::$transactionDepth = 0;
+                self::pdo()->exec('SET @sannha_tx_active = 0');
             }
             while (self::$transactionDepth > $parentDepth) {
                 self::rollBack();

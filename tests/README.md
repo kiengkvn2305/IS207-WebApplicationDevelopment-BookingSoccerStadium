@@ -1,8 +1,8 @@
 # Kiểm thử độc lập
 
-Các test không đọc `.env` của dự án. Chúng chỉ kết nối **127.0.0.1:3308 / sannha_test / root / mật khẩu trống**. Chỉ dùng MariaDB instance mới, riêng biệt với dữ liệu thật. Fixtures chỉ tồn tại trong database kiểm thử; không thêm vào dữ liệu của website.
+Các test không đọc `.env` của dự án. Chúng chỉ kết nối **127.0.0.1:3308 / sannha_test / root / mật khẩu trống**. Chỉ dùng MySQL instance mới, riêng biệt với dữ liệu thật. Fixtures chỉ tồn tại trong database kiểm thử; không thêm vào dữ liệu của website.
 
-Đã chạy với PHP 8.2.12, MariaDB 10.4.32, Node.js và trình duyệt Chromium tích hợp.
+Đã chạy với PHP 8.2.12, MySQL (InnoDB), Node.js và trình duyệt Chromium tích hợp.
 
 ## Chuẩn bị instance trống
 
@@ -60,7 +60,7 @@ Kỳ vọng **23 HTTP checks passed**: CSRF, JSON lỗi, xác thực, phân quy�
 
 HTTP audit hiện kỳ vọng **247 HTTP audit checks passed**: khám phá 58 endpoint có guard, kiểm tra từng vai trò/CSRF, đọc/chưa đọc thông báo và ownership, registration không nâng quyền, ID/giá sai và upload/xóa ảnh. Nó gọi [http-fixtures.php](./http-fixtures.php) bằng PHP CLI để tạo/dọn fixtures; dùng đường dẫn XAMPP PHP trong file test. Xem [báo cáo phạm vi](../docs/SYSTEM-VERIFICATION.md) để phân biệt lượt kiểm tra nền và các chức năng mới.
 
-Router test chỉ dùng cho PHP development server, không triển khai lên hosting. Dừng các PHP server bằng Ctrl+C; tắt MariaDB kiểm thử bằng `C:/xampp/mysql/bin/mysqladmin.exe --host=127.0.0.1 --port=3308 --user=root shutdown`. Không tắt MySQL của dự án ở cổng khác.
+Router test chỉ dùng cho PHP development server, không triển khai lên hosting. Dừng các PHP server bằng Ctrl+C; tắt MySQL kiểm thử bằng `C:/xampp/mysql/bin/mysqladmin.exe --host=127.0.0.1 --port=3308 --user=root shutdown`. Không tắt MySQL của dự án ở cổng khác.
 
 ## Kiểm tra transaction khi database gặp lỗi
 

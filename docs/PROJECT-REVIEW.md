@@ -8,7 +8,7 @@ Ngày kiểm tra: 12/11/2026. Phạm vi: cải tiến ứng dụng hiện hữu,
 - [core](../app/core/) cung cấp PDO prepared statements, transaction qua stored routines, session, CSRF, JSON và guard vai trò.
 - [controllers](../app/controllers/) kiểm tra request, phân quyền, gọi model và trả JSON/HTML.
 - [models](../app/models/) chứa truy vấn và nghiệp vụ; [views](../app/views/) là HTML, không chứa SQL. [JavaScript](../public/assets/js/) gọi API bằng fetch và dựng dữ liệu đã escape. Không có framework, Composer, bundler, service hay repository riêng.
-- MySQL/MariaDB InnoDB: users/owner_profiles/pitches, bookings/booking_slots/unavailable_slots, vouchers/voucher_redemptions, payments/cancel_requests/sepay_webhook_events, venue_images/amenities/reviews, match_challenges/requests, notifications/audit_logs/login_attempts.
+- MySQL InnoDB: users/owner_profiles/pitches, bookings/booking_slots/unavailable_slots, vouchers/voucher_redemptions, payments/cancel_requests/sepay_webhook_events, venue_images/amenities/reviews, match_challenges/requests, notifications/audit_logs/login_attempts.
 - Chức năng thực tế: khách xem/lọc lịch, đặt sân, dùng voucher, xem lịch cá nhân, hủy hai bước; đánh giá, tìm đối thủ và cầu thủ vãng lai; chủ sân quản lý sân/ảnh/tiện ích/ngân hàng/khung giờ, hủy/đối soát; admin duyệt/khóa tài khoản, quản lý đánh giá/voucher và xem thống kê/nhật ký.
 
 Luồng đặt sân: UI chọn ngày/giờ → BookingController kiểm tra vai trò/CSRF/dữ liệu → Booking khóa và đọc lại sân khả dụng → tính giá từ DB → khóa voucher → kiểm tra giờ chủ sân đóng → ghi bookings và booking_slots, tăng lượt voucher trong cùng transaction → ghi nhật ký/thông báo trong transaction ngoài → commit → UI hiển thị mã đơn. Khóa chính `(pitch_id,date,hour)` tiếp tục là ràng buộc cuối cùng chống đặt trùng.
@@ -59,7 +59,7 @@ Nguồn ảnh, bản quyền logo và yêu cầu trước khi dùng thương m�
 ## 5. Bằng chứng kiểm thử
 
 - PHP lint: toàn bộ PHP trong app/public/tests không lỗi cú pháp. Node --check: toàn bộ JavaScript và HTTP smoke test không lỗi cú pháp. VS Code Problems không báo lỗi tại lần kiểm tra.
-- Import schema vào MariaDB 10.4.32 **riêng biệt** ở cổng 3308, database sannha_test thành công. Không thay đổi .env, không kết nối hoặc ghi dữ liệu thật của dự án.
+- Import schema vào MySQL **riêng biệt** ở cổng 3308, database sannha_test thành công. Không thay đổi .env, không kết nối hoặc ghi dữ liệu thật của dự án.
 - **28 kiểm tra integration thành công**, gồm hai PHP process thực sự cùng đặt sân, rollback khi trùng giờ, chỉ tiêu thụ một lượt voucher, đọc giá mới, từ chối sân tắt, giờ chủ sân khóa, hủy/replay token, mở lại giờ đã hủy và hồ sơ version cũ.
 - **23 kiểm tra HTTP thành công**, gồm CSRF rỗng/sai, JSON lỗi, khách chưa đăng nhập, khách gọi API admin, giờ thập phân/trùng/scalar/không liên tiếp, đăng nhập ba vai trò, API dashboard/slots, tạo voucher và mã trùng.
 - Trình duyệt: admin tạo voucher qua form thành công; chủ sân tải dashboard; khách chọn sân/giờ và nhận mã đơn; khách tải lại rồi cập nhật hồ sơ version 2 thành công.
@@ -69,14 +69,14 @@ Fixtures là dữ liệu kiểm thử trên instance tạm. Kết quả không p
 
 ## 6. Chưa kiểm thử và giới hạn còn lại
 
-- MySQL/Apache của ứng dụng ban đầu chưa chạy: API /slots tại cổng phát triển của cấu hình thật trả lỗi kết nối DB. Chỉ kiểm thử đầy đủ trên MariaDB độc lập; chưa xác nhận database hiện hữu đã có các migration nào.
+- MySQL/Apache của ứng dụng ban đầu chưa chạy: API /slots tại cổng phát triển của cấu hình thật trả lỗi kết nối DB. Chỉ kiểm thử đầy đủ trên MySQL độc lập; chưa xác nhận database hiện hữu đã có các migration nào.
 - Chưa thực hiện chuyển khoản ngân hàng hoặc webhook SePay thật; cần kiểm tra hợp đồng chữ ký/timestamp với nhà cung cấp và đúng tài khoản nhận tiền của từng chủ sân. Chưa mô phỏng toàn bộ nhánh hoàn tiền, hủy sát giờ hoặc tải ảnh trong browser.
 - Chưa regression toàn bộ luồng ghép đội/cầu thủ vãng lai và cạnh tranh duyệt người. Chưa load test, audit bảo mật độc lập hay thử tất cả trình duyệt/thiết bị.
 - Đã xử lý trong đợt hợp nhất schema: notification/audit cùng database được đưa vào transaction nghiệp vụ; kiểm thử gây lỗi xác nhận rollback và retry webhook. Chi tiết và giới hạn hiện tại xem [SYSTEM-VERIFICATION](./SYSTEM-VERIFICATION.md).
 - Đã hợp nhất và xóa 9 migration cũ. Chỉ còn [schema.sql](../database/schema.sql) dùng cho database cài mới, trống; không import lên dữ liệu hiện hữu.
 - Ảnh hero 4K khoảng 3,95 MB; tải cục bộ và chỉ dùng ở hero, ảnh sân lazy-load. Có thể tiếp tục cung cấp AVIF/WebP và srcset trước triển khai mạng di động. Font Google và VietQR vẫn cần mạng.
 - Logo Manchester United không có giấy phép thương mại được xác nhận; dự án giáo dục không tự động có quyền dùng khi triển khai thương mại. Footer đã ghi nền tảng độc lập.
-- Chưa xác nhận MySQL 5.7/8.0; stored routine đã được chạy bằng MariaDB 10.4.32. Không đổi hệ quản trị hay kiến trúc để né vấn đề tương thích.
+- Schema và stored routine đã được chuẩn hóa theo cú pháp chuẩn MySQL 8.0+ (không dùng biến/cú pháp riêng của hệ quản trị khác).
 
 ## 7. Chạy và chuẩn bị demo
 

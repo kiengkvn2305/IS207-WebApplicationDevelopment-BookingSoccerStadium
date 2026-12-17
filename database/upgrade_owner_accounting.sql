@@ -1,9 +1,22 @@
--- Nâng cấp không xóa dữ liệu. Chạy trên database hiện tại, không import lại schema.sql.
-ALTER TABLE payments MODIFY method ENUM('vietqr','cash','bank_transfer') NOT NULL DEFAULT 'vietqr',
-  ADD COLUMN IF NOT EXISTS cash_received INT UNSIGNED NULL,
-  ADD COLUMN IF NOT EXISTS cash_change INT UNSIGNED NULL,
-  ADD COLUMN IF NOT EXISTS reference VARCHAR(100) NULL;
-ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refunded_at DATETIME NULL;
+-- Nâng cấp không xóa dữ liệu. Chuẩn MySQL 8.0+, an toàn chạy lại nhiều lần.
+ALTER TABLE payments MODIFY method ENUM('vietqr','cash','bank_transfer') NOT NULL DEFAULT 'vietqr';
+
+SET @sannha_sql = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payments' AND COLUMN_NAME='cash_received')=0,
+  'ALTER TABLE payments ADD COLUMN cash_received INT UNSIGNED NULL', 'SET @sannha_noop = 0');
+PREPARE sannha_stmt FROM @sannha_sql; EXECUTE sannha_stmt; DEALLOCATE PREPARE sannha_stmt;
+
+SET @sannha_sql = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payments' AND COLUMN_NAME='cash_change')=0,
+  'ALTER TABLE payments ADD COLUMN cash_change INT UNSIGNED NULL', 'SET @sannha_noop = 0');
+PREPARE sannha_stmt FROM @sannha_sql; EXECUTE sannha_stmt; DEALLOCATE PREPARE sannha_stmt;
+
+SET @sannha_sql = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payments' AND COLUMN_NAME='reference')=0,
+  'ALTER TABLE payments ADD COLUMN reference VARCHAR(100) NULL', 'SET @sannha_noop = 0');
+PREPARE sannha_stmt FROM @sannha_sql; EXECUTE sannha_stmt; DEALLOCATE PREPARE sannha_stmt;
+
+SET @sannha_sql = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='bookings' AND COLUMN_NAME='refunded_at')=0,
+  'ALTER TABLE bookings ADD COLUMN refunded_at DATETIME NULL', 'SET @sannha_noop = 0');
+PREPARE sannha_stmt FROM @sannha_sql; EXECUTE sannha_stmt; DEALLOCATE PREPARE sannha_stmt;
+
 CREATE TABLE IF NOT EXISTS booking_refunds (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   booking_id INT UNSIGNED NOT NULL,
@@ -14,6 +27,7 @@ CREATE TABLE IF NOT EXISTS booking_refunds (
   FOREIGN KEY (confirmed_by) REFERENCES users(id),
   INDEX idx_refund_booking_date (booking_id,created_at)
 ) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS owner_kpi_targets (
   owner_id INT UNSIGNED NOT NULL,
   year SMALLINT UNSIGNED NOT NULL,

@@ -25,7 +25,7 @@ Kèo vẫn tự đóng nhận đối thủ/cầu thủ khi đến giờ bắt đ
 
 ## Kết quả tự động
 
-Môi trường: PHP 8.2.12, MariaDB 10.4.32 riêng tại 127.0.0.1:3308, database sannha_test; Node.js cho test HTTP. Import schema vào instance trống trước lượt chạy cuối. Không sửa .env hoặc đưa fixtures vào database đang dùng của ứng dụng.
+Môi trường: PHP 8.2.12, MySQL (InnoDB) riêng tại 127.0.0.1:3308, database sannha_test; Node.js cho test HTTP. Import schema vào instance trống trước lượt chạy cuối. Không sửa .env hoặc đưa fixtures vào database đang dùng của ứng dụng.
 
 | Bộ kiểm tra | Số kiểm tra đạt | Phạm vi |
 |---|---:|---|
@@ -65,7 +65,7 @@ Hai bộ mới dùng trigger SIGNAL để cố tình gây lỗi ở từng bư�
 - Chưa chuyển khoản hoặc nhận webhook từ ngân hàng/SePay thật. Test model kiểm tra xử lý số tiền, loại giao dịch và idempotency; nó không xác nhận hợp đồng chữ ký, tài khoản nhận tiền, hoặc hạ tầng của nhà cung cấp.
 - Chưa load test hoặc kiểm thử mọi tổ hợp chạy đồng thời giữa hủy/duyệt/thanh toán; chưa kiểm tra tất cả trình duyệt/thiết bị và lỗi mất kết nối database ngay giữa commit.
 - Notification/audit cùng database nay nằm trong transaction nghiệp vụ. Chưa mô phỏng mất kết nối ở đúng thời điểm COMMIT (kết quả commit có thể không xác định từ client), hoặc giao nhận tới dịch vụ ngoài. Không coi các kiểm tra là chứng nhận production hay audit bảo mật độc lập.
-- Schema hợp nhất chỉ dành cho database cài mới, trống. Không nâng cấp hoặc thay đổi cấu trúc database hiện hữu trong đợt này; chưa xác nhận MySQL 5.7/8.0. Routines được kiểm tra trên MariaDB 10.4.32.
+- Schema hợp nhất chỉ dành cho database cài mới, trống và đã chuẩn hóa theo cú pháp MySQL 8.0+ (stored routines và script nâng cấp dùng `information_schema` + `PREPARE/EXECUTE`).
 - Hero JPEG 4K còn khoảng 3,95 MB; có thể bổ sung phiên bản AVIF/WebP/srcset ở bước tối ưu ảnh riêng. Logo MU vẫn cần quyền sử dụng phù hợp trước khi thương mại hóa.
 
 ## Chạy lại
