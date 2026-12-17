@@ -113,7 +113,8 @@ class OwnerController extends Controller
             return $path;
         });
         $fullPath = dirname(__DIR__, 2) . '/public/' . $path;
-        if (is_file($fullPath) && !unlink($fullPath)) {
+        $stillUsed = (bool)Database::q('SELECT 1 FROM venue_images WHERE image_path=? LIMIT 1', [$path])->fetchColumn();
+        if (!$stillUsed && !str_starts_with(basename($path), 'demo-') && is_file($fullPath) && !unlink($fullPath)) {
             error_log('Venue image removed from database; file cleanup failed: ' . $path);
         }
         Http::json(['ok' => true]);
@@ -303,8 +304,9 @@ class OwnerController extends Controller
             throw $error;
         }
         if ($oldImage && $oldImage !== $upload['path']) {
+            $stillUsed = (bool)Database::q('SELECT 1 FROM pitches WHERE image_path=? LIMIT 1', [$oldImage])->fetchColumn();
             $oldFullPath = dirname(__DIR__, 2) . '/public/' . $oldImage;
-            if (is_file($oldFullPath) && !unlink($oldFullPath)) {
+            if (!$stillUsed && !str_starts_with(basename($oldImage), 'demo-') && is_file($oldFullPath) && !unlink($oldFullPath)) {
                 error_log('Previous pitch image cleanup failed: ' . $oldImage);
             }
         }

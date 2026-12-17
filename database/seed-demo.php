@@ -183,7 +183,7 @@ try {
             return 0;
         }
         $discount = $v['type'] === 'percent'
-            ? (int)round($subtotal * $v['value'] / 100)
+            ? (int)floor($subtotal * $v['value'] / 100)
             : (int)$v['value'];
         return min($subtotal, max(0, $discount));
     };
@@ -249,11 +249,11 @@ try {
         }
 
         $createdAt = $cfg['created_at'] ?? "$date 08:30:00";
-        $paidAt = $status === 'paid' ? ($cfg['paid_at'] ?? sprintf('%s %02d:05:00', $date, min(21, $start))) : null;
+        $paidAt = $cfg['paid_at'] ?? ($status === 'paid' ? sprintf('%s %02d:05:00', $date, min(21, $start)) : null);
         $expiresAt = $cfg['expires_at'] ?? "$date 08:31:00";
         $checkedInAt = $cfg['checked_in_at'] ?? ($status === 'paid' ? sprintf('%s %02d:55:00', $date, max(6, $start - 1)) : null);
         $checkedInBy = $checkedInAt !== null ? $pitches[$pitchId]['owner_id'] : null;
-        $confirmedBy = $status === 'paid' ? $pitches[$pitchId]['owner_id'] : null;
+        $confirmedBy = $paidAt !== null ? $pitches[$pitchId]['owner_id'] : null;
         $refundStatus = $cfg['refund_status'] ?? 'none';
         $refundAmount = $cfg['refund_amount'] ?? 0;
         $refundedAt = $cfg['refunded_at'] ?? null;
@@ -387,7 +387,7 @@ try {
         'payment' => ['method' => 'cash', 'cash_received' => 500000, 'cash_change' => 60000],
     ]);
     $addBooking([
-        'code' => 'DM100002', 'user_id' => 7, 'pitch_id' => 3, 'date' => $prevMonthDate2, 'start' => 17, 'end' => 19,
+        'code' => 'DM100002', 'user_id' => 7, 'pitch_id' => 3, 'date' => $prevMonthDate2, 'start' => 19, 'end' => 21,
         'status' => 'paid', 'voucher_id' => 1,
         'payment' => ['method' => 'bank_transfer', 'reference' => 'VCB990112'],
     ]);
@@ -409,7 +409,7 @@ try {
         'payment' => ['method' => 'bank_transfer', 'reference' => 'VCB221409'],
     ]);
     $addBooking([
-        'code' => 'DM200004', 'user_id' => 9, 'pitch_id' => 4, 'date' => $dM4, 'start' => 18, 'end' => 20,
+        'code' => 'DM200004', 'user_id' => 9, 'pitch_id' => 4, 'date' => $dM4, 'start' => 19, 'end' => 21,
         'status' => 'paid', 'voucher_id' => null,
         'payment' => ['method' => 'cash', 'cash_received' => 1100000, 'cash_change' => 20000],
     ]);
@@ -461,6 +461,7 @@ try {
     $addBooking([
         'code' => 'DM400001', 'user_id' => 8, 'pitch_id' => 1, 'date' => $dM3, 'start' => 19, 'end' => 20,
         'status' => 'cancelled', 'refund_status' => 'done', 'refund_amount' => 320000,
+        'paid_at' => $dM3 . ' 10:00:00',
         'refunded_at' => $refundDoneTime, 'cancelled_at' => $dM3 . ' 14:10:00', 'cancelled_by' => 'owner',
         'payment' => ['method' => 'bank_transfer', 'reference' => 'VCB400001', 'created_at' => $dM3 . ' 10:00:00'],
         'refund_record' => ['created_at' => $refundDoneTime],
@@ -468,6 +469,7 @@ try {
     $addBooking([
         'code' => 'DM400002', 'user_id' => 3, 'pitch_id' => 2, 'date' => $dM5, 'start' => 10, 'end' => 11,
         'status' => 'cancelled', 'refund_status' => 'pending', 'refund_amount' => 220000,
+        'paid_at' => $dM4 . ' 19:00:00',
         'cancelled_at' => $dM5 . ' 08:40:00', 'cancelled_by' => 'owner',
         'payment' => ['method' => 'cash', 'cash_received' => 220000, 'cash_change' => 0, 'created_at' => $dM4 . ' 19:00:00'],
     ]);
@@ -615,13 +617,13 @@ try {
         [2, 'owner_voucher_create', 'THUDUC15', '127.0.0.1', $today->modify('-10 days')->format('Y-m-d 10:00:00')],
         [3, 'book', 'DM200005', '127.0.0.1', $dM5 . ' 08:30:00'],
         [2, 'owner_checkin', 'DM200005', '127.0.0.1', $dM5 . ' 14:55:00'],
-        [2, 'owner_confirm_paid', 'DM200005 (bank_transfer)', '127.0.0.1', $dM5 . ' 15:05:00'],
+        [2, 'confirm_paid', 'DM200005 (bank_transfer)', '127.0.0.1', $dM5 . ' 15:05:00'],
         [8, 'book', 'DM200007', '127.0.0.1', $dM6 . ' 09:10:00'],
-        [2, 'owner_confirm_paid', 'DM200007 (bank_transfer)', '127.0.0.1', $dM6 . ' 17:05:00'],
+        [2, 'confirm_paid', 'DM200007 (bank_transfer)', '127.0.0.1', $dM6 . ' 17:05:00'],
         [9, 'book', 'DM200008', '127.0.0.1', $dM7 . ' 10:20:00'],
-        [2, 'owner_confirm_paid', 'DM200008 (cash)', '127.0.0.1', $dM7 . ' 17:05:00'],
+        [2, 'confirm_paid', 'DM200008 (cash)', '127.0.0.1', $dM7 . ' 17:05:00'],
         [6, 'register', 'chusan.moi@sannha.vn (owner)', '127.0.0.1', $today->modify('-1 days')->format('Y-m-d 16:40:00')],
-        [2, 'owner_block_slots', "Sân 5B $tomorrowStr 09:00-11:00", '127.0.0.1', $now->modify('-4 hours')->format('Y-m-d H:i:s')],
+        [2, 'owner_slots_block', "Sân 5B $tomorrowStr 09:00-11:00", '127.0.0.1', $now->modify('-4 hours')->format('Y-m-d H:i:s')],
         [3, 'book', $checkinCode, '127.0.0.1', $today->modify('-1 days')->format('Y-m-d 15:20:00')],
         [3, 'book', 'DM500002', '127.0.0.1', $now->modify('-3 hours')->format('Y-m-d H:i:s')],
     ];
@@ -651,3 +653,6 @@ echo "Kèo giao hữu    : " . $pdo->query('SELECT COUNT(*) FROM match_challenge
     . " | Đánh giá: " . $pdo->query('SELECT COUNT(*) FROM venue_reviews')->fetchColumn()
     . " | Voucher: " . $pdo->query('SELECT COUNT(*) FROM vouchers')->fetchColumn() . "\n";
 echo "Đơn QR Check-in : Mã $checkinCode | Hôm nay ($todayStr) {$checkinStart}:00–{$checkinEnd}:00 | Sân 5A (khach@sannha.vn)\n";
+if ($currentHour >= CLOSE_HOUR) {
+    echo "Lưu ý           : Đã qua giờ đóng cửa (" . CLOSE_HOUR . ":00); đơn check-in hôm nay chỉ quét được trước " . CLOSE_HOUR . ":00.\n";
+}

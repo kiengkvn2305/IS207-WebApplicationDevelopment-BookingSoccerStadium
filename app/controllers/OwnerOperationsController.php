@@ -20,8 +20,9 @@ class OwnerOperationsController extends Controller
             return $oldPath;
         });
         if ($removedImage !== null) {
+            $stillUsed = (bool)Database::q('SELECT 1 FROM pitches WHERE image_path=? LIMIT 1', [$removedImage])->fetchColumn();
             $fullPath = dirname(__DIR__, 2) . '/public/' . $removedImage;
-            if (is_file($fullPath) && !unlink($fullPath)) {
+            if (!$stillUsed && !str_starts_with(basename($removedImage), 'demo-') && is_file($fullPath) && !unlink($fullPath)) {
                 error_log('Pitch image removed from database; file cleanup failed: ' . $removedImage);
             }
         }

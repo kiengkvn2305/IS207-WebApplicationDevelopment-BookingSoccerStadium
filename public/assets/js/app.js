@@ -294,7 +294,7 @@ const App = (() => {
       cells += `<button type="button" class="${cls}" data-cal-date="${ymdStr}" ${disabled ? 'disabled' : ''} aria-pressed="${ymdStr === selectedStr}">${d}</button>`;
     }
 
-    const canClear = !calInput.required && calInput.id !== 'bookingDate';
+    const canClear = !calInput.required && calInput.id !== 'bookingDate' && calInput.id !== 'scheduleDate';
     calPopover.innerHTML = `
       <div class="cal-head">
         <button type="button" class="cal-nav" data-cal-nav="-1" aria-label="Tháng trước">${icon('chevron-left', 16)}</button>
@@ -346,7 +346,13 @@ const App = (() => {
 
     document.addEventListener('click', (e) => {
       if (!calPopover || calPopover.hidden) return;
-      if (calPopover.contains(e.target) || (calWrap && calWrap.contains(e.target))) return;
+      if (
+        calPopover.contains(e.target) ||
+        (calWrap && calWrap.contains(e.target)) ||
+        (calInput && calInput.closest('label')?.contains(e.target))
+      ) {
+        return;
+      }
       closeCalendar(false);
     });
     document.addEventListener('keydown', (e) => {
@@ -431,8 +437,24 @@ const App = (() => {
           } catch (_) {}
         });
       } else {
+        let handledByMouseDown = false;
         input.addEventListener('mousedown', (e) => {
           e.preventDefault();
+          handledByMouseDown = true;
+          window.addEventListener(
+            'mouseup',
+            () => setTimeout(() => { handledByMouseDown = false; }, 0),
+            { once: true }
+          );
+          input.focus();
+          openCalendar(input, wrap);
+        });
+        input.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (handledByMouseDown) {
+            handledByMouseDown = false;
+            return;
+          }
           input.focus();
           openCalendar(input, wrap);
         });

@@ -1284,7 +1284,7 @@
           try {
             showPay((await api('cancel-fee-pay?id=' + b.id)).pay, true);
           } catch (e) {
-            alert(e.message);
+            flash(e.message, 'err');
             loadMine();
           }
         })
@@ -1766,9 +1766,8 @@
   const pendingDate = pendingLoginIntent?.booking?.date;
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(pendingDate || '') && pendingDate >= $('#bookingDate').min && pendingDate <= $('#bookingDate').max ? pendingDate : ymd(new Date());
   selectDate(initialDate).then(restorePendingLoginIntent);
-  showCustomerView(
-    new URLSearchParams(location.search).get('show') || (pendingLoginIntent ? 'search' : 'home'),
-    false
-  );
-  if (user?.role === 'customer') loadMine();
+  const initialView =
+    new URLSearchParams(location.search).get('show') || (pendingLoginIntent ? 'search' : 'home');
+  showCustomerView(initialView, false);
+  if (user?.role === 'customer' && initialView !== 'history') loadMine();
 })().catch((error) => App.flash(error.message || 'Không thể tải trang đặt sân.', 'err'));

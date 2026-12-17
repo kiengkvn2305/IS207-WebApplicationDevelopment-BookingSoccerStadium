@@ -211,7 +211,7 @@
     const scope = pitchId + ':' + date;
     if (scope !== selectionScope) { selectedBlockHours.clear(); selectionScope = scope; }
     if (!pitchId || !date) {
-      box.innerHTML = '<p class="empty">Thêm sân để quản lý khung giờ.</p>';
+      box.innerHTML = `<p class="empty">${!pitchId ? 'Thêm sân để quản lý khung giờ.' : 'Chọn ngày để xem khung giờ.'}</p>`;
       $('#schedulePayments').innerHTML = '';
       return;
     }

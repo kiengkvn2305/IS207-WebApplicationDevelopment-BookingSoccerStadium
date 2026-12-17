@@ -349,7 +349,10 @@ class Booking
                     if ($booking['status'] === 'cancelled' && $booking['cancelled_by'] === 'owner'
                         && $booking['cancel_requested_at'] && strtotime($date) >= strtotime($booking['cancel_requested_at'])
                         && $amount === (int)$booking['cancellation_fee']) {
-                        Database::q("INSERT INTO payments(booking_id,amount,confirmed_by) VALUES(?,?,NULL)", [$booking['id'], $amount]);
+                        Database::q(
+                            "INSERT INTO payments(booking_id,amount,method,reference,confirmed_by) VALUES(?,?,'vietqr',?,NULL)",
+                            [$booking['id'], $amount, $referenceCode !== '' ? mb_substr($referenceCode, 0, 100) : null]
+                        );
                         Database::q("UPDATE bookings SET refund_amount=IF(refund_status='pending',refund_amount,0)+?,
                             refund_status='pending' WHERE id=?", [$amount, $booking['id']]);
                         Database::q(
@@ -392,7 +395,10 @@ class Booking
                     Database::commit();
                     return 'late';
                 }
-                Database::q("INSERT INTO payments(booking_id,amount,confirmed_by) VALUES(?,?,NULL)", [$booking['id'], $amount]);
+                Database::q(
+                    "INSERT INTO payments(booking_id,amount,method,reference,confirmed_by) VALUES(?,?,'vietqr',?,NULL)",
+                    [$booking['id'], $amount, $referenceCode !== '' ? mb_substr($referenceCode, 0, 100) : null]
+                );
                 self::releaseBookingSlotsAndCloseMatches((int)$booking['id']);
                 Database::q(
                     "UPDATE sepay_webhook_events SET booking_id=?,status='paid' WHERE transaction_id=?",

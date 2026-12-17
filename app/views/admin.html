@@ -29,8 +29,25 @@
           >
         </h1>
         <div class="who">
-          <span id="whoami"></span>
-          <button class="btn ghost light" id="logoutBtn">Đăng xuất</button>
+          <div class="account-menu" id="accountMenu" hidden>
+            <button
+              class="btn ghost light account-trigger"
+              id="accountBtn"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span id="whoami"></span><span class="account-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="account-dropdown" id="accountDropdown" hidden>
+              <button class="account-menu-item" id="profileBtn" type="button">
+                Thông tin cá nhân
+              </button>
+              <button class="account-menu-item account-logout" id="logoutBtn" type="button">
+                Đăng xuất
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -231,9 +248,125 @@
         <div class="actions"><button class="btn" type="submit">Xác nhận</button><button class="btn ghost" type="button" id="cancelAdminPitchLock">Quay lại</button></div>
       </form>
     </dialog>
+    <dialog id="profileDlg" class="profile-dialog">
+      <div class="profile-dialog-head">
+        <div>
+          <p class="eyebrow">TÀI KHOẢN CỦA BẠN</p>
+          <h3>Thông tin cá nhân</h3>
+        </div>
+        <button class="dialog-close" id="profileCloseIcon" type="button" aria-label="Đóng">
+          ×
+        </button>
+      </div>
+      <form id="profileForm" class="profile-form">
+        <input type="hidden" name="profile_version" />
+        <div class="profile-fields">
+          <label
+            >Họ và tên<input
+              id="profileName"
+              name="name"
+              required
+              minlength="2"
+              maxlength="60"
+              autocomplete="name"
+          /></label>
+          <label
+            >Email<input
+              id="profileEmail"
+              name="email"
+              type="email"
+              required
+              maxlength="120"
+              autocomplete="email"
+          /></label>
+          <label
+            >Số điện thoại<input
+              id="profilePhone"
+              name="phone"
+              type="tel"
+              required
+              pattern="(0|\+84)\d{9}"
+              autocomplete="tel"
+          /></label>
+          <label
+            >Loại tài khoản<input id="profileRole" type="text" readonly aria-describedby="roleHelp"
+          /></label>
+        </div>
+        <p id="roleHelp" class="hint">Loại tài khoản không thể thay đổi.</p>
+        <fieldset class="password-fields">
+          <legend>Đổi mật khẩu <span>(không bắt buộc)</span></legend>
+          <p class="hint">Để trống các ô dưới nếu bạn không muốn đổi mật khẩu.</p>
+          <div class="field-group">
+            <label for="profileCurrentPassword">Mật khẩu hiện tại</label>
+            <div class="password-control">
+              <input
+                id="profileCurrentPassword"
+                name="current_password"
+                type="password"
+                autocomplete="current-password"
+              /><button
+                class="password-toggle"
+                type="button"
+                data-password-toggle="profileCurrentPassword"
+                aria-label="Hiện mật khẩu"
+              >
+                Hiện
+              </button>
+            </div>
+          </div>
+          <div class="profile-fields">
+            <div class="field-group">
+              <label for="profileNewPassword">Mật khẩu mới</label>
+              <div class="password-control">
+                <input
+                  id="profileNewPassword"
+                  name="new_password"
+                  type="password"
+                  minlength="8"
+                  autocomplete="new-password"
+                  aria-describedby="passwordHelp"
+                /><button
+                  class="password-toggle"
+                  type="button"
+                  data-password-toggle="profileNewPassword"
+                  aria-label="Hiện mật khẩu"
+                >
+                  Hiện
+                </button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="profileConfirmPassword">Nhập lại mật khẩu mới</label>
+              <div class="password-control">
+                <input
+                  id="profileConfirmPassword"
+                  name="confirm_password"
+                  type="password"
+                  minlength="8"
+                  autocomplete="new-password"
+                /><button
+                  class="password-toggle"
+                  type="button"
+                  data-password-toggle="profileConfirmPassword"
+                  aria-label="Hiện mật khẩu"
+                >
+                  Hiện
+                </button>
+              </div>
+            </div>
+          </div>
+          <p id="passwordHelp" class="hint">Tối thiểu 8 ký tự, gồm chữ và số.</p>
+        </fieldset>
+        <p id="profileMessage" class="profile-message" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button class="btn ghost" id="profileClose" type="button">Đóng</button
+          ><button class="btn" id="profileSave" type="submit">Lưu thay đổi</button>
+        </div>
+      </form>
+    </dialog>
     <script src="assets/js/notifications.js?v=club-7"></script>
-    <script src="assets/js/app.js?v=club-7"></script>
-    <script src="assets/js/admin.js?v=club-7"></script>
+    <script src="assets/js/app.js?v=club-8"></script>
+    <script src="assets/js/admin.js?v=club-8"></script>
     <script src="assets/js/admin-pitches.js?v=club-1"></script>
     <footer class="site-footer" aria-label="Thông tin nền tảng">
       <strong class="theme-light-only">Booking Stadium · Hala Madrid.</strong>
