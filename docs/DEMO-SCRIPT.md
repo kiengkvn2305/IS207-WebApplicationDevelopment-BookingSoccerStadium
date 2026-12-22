@@ -1,4 +1,4 @@
-# Kịch bản & Dữ liệu Demo — Booking Stadium
+# Kịch bản & Dữ liệu Demo — Soccer Pitch Booking
 
 Tài liệu này hướng dẫn cách nạp nhanh bộ dữ liệu mẫu theo ngày hiện tại (`Asia/Ho_Chi_Minh`) và luồng trình diễn toàn bộ hệ thống trong 5–7 phút.
 
@@ -47,7 +47,7 @@ Truy cập trình duyệt tại: `http://127.0.0.1:8088/`
 ## 3. Luồng Demo Gợi Ý (5–7 phút)
 
 ### Bước 1: Trải nghiệm Khách hàng & Giao diện (`khach@sannha.vn`)
-1. Vào mục **Khám phá**: giới thiệu hero, **Sân được đánh giá cao** và bấm nút đổi giao diện sáng/tối (**Real Madrid · Santiago Bernabéu** ↔ **Manchester United · Old Trafford**).
+1. Vào mục **Khám phá**: giới thiệu hero, **Sân được đánh giá cao** và bấm nút đổi giao diện sáng/tối (giữa giao diện sáng và giao diện tối).
 2. Vào **Đặt sân**: thử tìm kiếm + mở **Bộ lọc nâng cao** (khu vực, khoảng giá, GPS) → chọn **ngày mai** → chọn **Cụm sân Thủ Đức Arena** → chọn giờ trống trên `Sân 5A` → nhập mã `CHAOHE20` để thấy giá giảm → xác nhận đặt sân.
 3. Vào **Lịch đặt của tôi**:
    - Lọc theo các chip trạng thái (`Tất cả`, `Đã thanh toán`, `Chưa thanh toán`, `Đã hủy`, `Hết hạn`).

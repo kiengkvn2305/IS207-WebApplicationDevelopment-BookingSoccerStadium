@@ -1,4 +1,4 @@
-# Booking Stadium — Hệ thống đặt sân bóng đá
+# Soccer Pitch Booking — Hệ thống đặt sân bóng đá
 
 <p>
   <strong>Ứng dụng đặt sân bóng đá trực tuyến xây dựng bằng PHP MVC, JavaScript thuần và MySQL — không phụ thuộc npm hay Composer để vận hành.</strong>
@@ -53,7 +53,7 @@
 - **Tách bạch quyền tài chính:** API Admin chỉ trả thông tin vận hành, không lộ doanh thu, số tiền đơn hay số lượt dùng voucher riêng của từng chủ sân.
 
 ### Giao diện & Trải nghiệm
-- **2 chủ đề CLB (Real Madrid / Manchester United):** Chuyển đổi tức thì giữa nền sáng **Santiago Bernabéu** và nền tối **Old Trafford** qua `theme-boot.js` không chớp màn hình, sử dụng font tiếng Việt local (`Be Vietnam Pro` + `Barlow Condensed`), bộ SVG icon đồng nhất, skeleton loading và skip-link hỗ trợ bàn phím.
+- **2 giao diện sáng/tối:** Chuyển đổi tức thì giữa hai chế độ hiển thị qua `theme-boot.js` không chớp màn hình, sử dụng font tiếng Việt local (`Be Vietnam Pro` + `Barlow Condensed`), bộ SVG icon đồng nhất, skeleton loading và skip-link hỗ trợ bàn phím.
 
 ---
 
@@ -206,4 +206,4 @@ Lưu ý: Nếu chỉ import `database/schema.sql` (không chạy `seed-demo.php`
 | [public/assets/ASSET-SOURCES.md](public/assets/ASSET-SOURCES.md) | Nguồn và giấy phép hình ảnh, font chữ |
 | [public/assets/js/vendor/README.md](public/assets/js/vendor/README.md) | Nguồn và giấy phép thư viện QR (`qrcode`, `jsQR`) |
 
-> **Lưu ý:** Đây là dự án phục vụ mục đích học tập (môn Phát triển Ứng dụng Web — IS207). Giao diện sử dụng hai chủ đề lấy cảm hứng từ Real Madrid và Manchester United và không đại diện hay được bảo trợ bởi các câu lạc bộ này.
+> **Lưu ý:** Đây là dự án phục vụ mục đích học tập (môn Phát triển Ứng dụng Web — IS207). Giao diện sử dụng hai chế độ sáng/tối với thiết kế độc lập.
