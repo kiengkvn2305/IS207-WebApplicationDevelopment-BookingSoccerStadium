@@ -8,4 +8,4 @@
 - `fonts/`: **Be Vietnam Pro** 400/500/600/700 and **Barlow Condensed** 600/700, downloaded from Google Fonts on 2026-11-12. WOFF2 subsets include Vietnamese, latin-ext and latin. License files are included as `fonts/BeVietnamPro-OFL.txt` and `fonts/BarlowCondensed-OFL.txt`; both are SIL Open Font License 1.1. Source: [Be Vietnam Pro](https://github.com/google/fonts/tree/main/ofl/bevietnampro), [Barlow Condensed](https://github.com/google/fonts/tree/main/ofl/barlowcondensed). Served locally; family names and outlines are unmodified.
 - `../uploads/venues/demo-*.webp` and `../uploads/pitches/demo-*.webp`: AI-generated 16:9 demonstration photographs (1440×810 WebP) created for this educational project to represent the demo venues (`Thủ Đức Arena`, `Làng Đại Học Sport`, `Bình Thạnh Turf`) and pitch sizes (5-a-side, 7-a-side, 11-a-side).
 
-Booking Stadium is an independent educational booking application. It is not an official Real Madrid or Manchester United product or endorsed service.
+Soccer Pitch Booking is an independent educational booking application. It is not an official Real Madrid or Manchester United product or endorsed service.

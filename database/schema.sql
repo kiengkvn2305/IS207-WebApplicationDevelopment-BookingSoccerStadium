@@ -1,4 +1,4 @@
--- Booking Stadium — schema cài mới, chuẩn MySQL 8.0+ (InnoDB, utf8mb4).
+-- Soccer Pitch Booking — schema cài mới, chuẩn MySQL 8.0+ (InnoDB, utf8mb4).
 -- Nguồn cấu trúc duy nhất: bảng, khóa/index, routines và dữ liệu demo.
 -- Chỉ import vào database trống; không dùng file này để nâng cấp database có dữ liệu.
 -- Nhập file: mysql -u root -p < database/schema.sql
